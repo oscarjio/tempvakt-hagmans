@@ -1,0 +1,22 @@
+name: Bygg firmware
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verktyg
+        run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi ninja-build cmake
+      - name: Pico SDK 2.1.1
+        run: |
+          git clone --depth 1 -b 2.1.1 https://github.com/raspberrypi/pico-sdk.git $HOME/pico-sdk
+          git -C $HOME/pico-sdk submodule update --init --depth 1 lib/tinyusb
+      - name: Bygg
+        run: |
+          export PICO_SDK_PATH=$HOME/pico-sdk
+          cmake -S . -B build -G Ninja
+          cmake --build build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tempvakt-uf2
+          path: build/tempvakt.uf2
