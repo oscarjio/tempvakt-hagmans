@@ -38,7 +38,8 @@ skärmen (se `sim/`). På den riktiga skärmen kan färger och kantutjämning sk
 
 1. Håll inne **BOOT**-knappen på kortet och anslut USB-C till datorn (eller tryck
    RESET medan BOOT hålls in). En USB-enhet som heter **RP2350** dyker upp.
-2. Kopiera **[`firmware/tempvakt.uf2`](firmware/tempvakt.uf2)** till den enheten.
+2. Ladda ner **`tempvakt.uf2`** från senaste [release](https://github.com/oscarjio/tempvakt-hagmans/releases/latest)
+   (finns även i [`firmware/`](firmware/tempvakt.uf2)) och kopiera den till enheten.
 3. Kortet startar om av sig självt och visar huvudsidan. Utan givarmodul visas
    först "Startar", sedan **LARM: Ingen kontakt med givarmodulen** – det är rätt.
 
