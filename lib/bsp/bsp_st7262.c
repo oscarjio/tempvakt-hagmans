@@ -6,6 +6,7 @@
 #include "hardware/clocks.h"
 
 #include "pio_rgb.h"
+#include "tv_disp_config.h"
 // #include "rp_pico_alloc.h"
 
 static bsp_display_interface_t *g_display_if;
@@ -102,10 +103,12 @@ static void bsp_st7262_init(void)
         return;
     }
 
+#if TV_DISP_LEGACY
     for (size_t i = 0; i < rgb_info->width * rgb_info->height; i++)
     {
         rgb_info->framebuffer1[i] = 0xffff;
     }
+#endif  // non-legacy: pio_rgb_init() clears the framebuffer through the uncached alias
 
     // double buffer mode
     if (rgb_info->mode.double_buffer)
