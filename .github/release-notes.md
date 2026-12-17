@@ -1,3 +1,6 @@
+## Nytt i 1.1.3
+- Pixelklockan tillbaka på Waveshares 20 MHz. 16 MHz (från 1.1.1) gav blinkande och en svag skuggbild av huvudskärmen.
+
 ## Nytt i 1.1.2
 - Skärmen använder Waveshares beprövade sätt att skicka bilden till panelen, men med **en** bildbuffert och bara ändrade ytor ritas om. 1.1.1 tappade bilddata (Skärmfel ~30/s), vilket gav blinkande och en svag skuggbild.
 

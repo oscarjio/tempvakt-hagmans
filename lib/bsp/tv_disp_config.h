@@ -71,7 +71,7 @@
 
 /* Pixel clock for the fast path (Waveshare's ESP32-S3 4.3" boards run this panel at 16 MHz) */
 #ifndef TV_DISP_PCLK_HZ
-#define TV_DISP_PCLK_HZ (16 * 1000 * 1000)
+#define TV_DISP_PCLK_HZ (20 * 1000 * 1000)
 #endif
 
 #endif
