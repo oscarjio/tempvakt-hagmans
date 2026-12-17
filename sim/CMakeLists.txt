@@ -17,5 +17,5 @@ add_executable(tempvakt_sim
     ${LVGL_SRC}
 )
 target_include_directories(tempvakt_sim PRIVATE ${ROOT}/app ${ROOT}/lib/lvgl ${ROOT}/lib)
-target_compile_definitions(tempvakt_sim PRIVATE UI_SIM LV_CONF_INCLUDE_SIMPLE TEMPVAKT_VERSION="1.0.0")
+target_compile_definitions(tempvakt_sim PRIVATE UI_SIM LV_CONF_INCLUDE_SIMPLE TEMPVAKT_VERSION="1.1.0")
 target_link_libraries(tempvakt_sim m)

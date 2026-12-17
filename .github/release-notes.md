@@ -1,8 +1,14 @@
-## Nytt i 1.0.1
-- Mycket snabbare gränssnitt: skärmen ritas bara om när något faktiskt ändras
-- Modbus-läsningen blockerar inte längre skärmen (tidigare frös allt ~250 ms varje sekund utan givarmodul)
-- Inget blinkande vid larm (gav ett streck/ryck över skärmen varje sekund) – fast röd färg i stället
-- Dialoger (PIN m.m.) har täckande bakgrund och pausar uppdateringen bakom
+## Nytt i 1.1.0
+- **Ny skärmdrivrutin:** bara det som ändras ritas om (t.ex. temperatursiffrorna), i snabbt internminne. Kopieringen från PSRAM till skärmen görs av DMA i stället för processorn, och skärmens avbrott har högsta prioritet. Ska ta bort både segheten och strecket över skärmen.
+- **Inställningar i fyra flikar** utan scrollning: Larmgränser, Givare, Justering, Service
+- Enklare tema utan animationer, genomskinlighet eller skuggor
+- Ingen USB-utskrift varje sekund vid Modbus-fel
+- Diagnossidan visar "Skärmfel (DMA)" – ska stå kvar på 0
+
+## Filer
+- **tempvakt.uf2** – använd den här
+- tempvakt-reserv-cachad.uf2 – reserv om skärmen ser trasig ut (bildbufferten läses via cache)
+- tempvakt-reserv-original-skarm.uf2 – reserv med Waveshares ursprungliga skärmdrivrutin (långsam, men bevisat fungerande)
 
 Tempvakt för **Waveshare RP2350-Touch-LCD-4.3B** + givarmodul **PTA8C04** (PT100, Modbus RTU).
 
