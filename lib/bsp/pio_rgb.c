@@ -8,6 +8,8 @@
 #include "hardware/sync.h"
 #include "hardware/xip_cache.h"
 #include "hardware/structs/busctrl.h"
+#include "hardware/structs/xip.h"
+#include "hardware/structs/xip_aux.h"
 #include "tv_disp_config.h"
 
 #define RGB_SYNC_PIO pio1
@@ -368,7 +370,9 @@ volatile uint32_t pio_rgb_underruns;       /* copy DMA not finished in time */
 
 static inline uint16_t *tv_fb_alias(uint16_t *p)
 {
-#if TV_FB_UNCACHED_ALIAS
+#if TV_FB_STREAM
+    return p;   /* stream mode: CPU writes through the cache, cleaned per flushed row */
+#elif TV_FB_UNCACHED_ALIAS
     uintptr_t a = (uintptr_t)p;
     if (a >= XIP_BASE && a < XIP_END)
     {
@@ -402,10 +406,23 @@ static void __no_inline_not_in_flash_func(dma_complete_handler_fast)(void)
     {
         pio_rgb_underruns++;
         dma_channel_abort(rgb_copy_chan);
+#if TV_FB_STREAM
+        xip_ctrl_hw->stream_ctr = 0;                       /* halt the stream */
+        while (!(xip_ctrl_hw->stat & XIP_STAT_FIFO_EMPTY_BITS))
+            (void)xip_ctrl_hw->stream_fifo;                /* drain */
+#endif
     }
-    dma_channel_set_read_addr(rgb_copy_chan, &fb_scan[(size_t)fill * g_pio_rgb_info->transfer_size], false);
+    const uint16_t *src = &fb_scan[(size_t)fill * g_pio_rgb_info->transfer_size];
+#if !TV_FB_STREAM
+    dma_channel_set_read_addr(rgb_copy_chan, src, false);
+#endif
     dma_channel_set_write_addr(rgb_copy_chan, free_buf, false);
-    dma_channel_set_trans_count(rgb_copy_chan, g_pio_rgb_info->transfer_size / 2, true);
+    dma_channel_set_trans_count(rgb_copy_chan, g_pio_rgb_info->transfer_size / 2, true);  /* waits for DREQ */
+#if TV_FB_STREAM
+    /* XIP streaming: QMI reads the block back-to-back in the background */
+    xip_ctrl_hw->stream_addr = (uint32_t)(uintptr_t)src;
+    xip_ctrl_hw->stream_ctr = g_pio_rgb_info->transfer_size / 2;
+#endif
 
     if (next == 0 && g_pio_rgb_info->dma_flush_done_cb)
     {
@@ -445,7 +462,14 @@ void pio_rgb_update_framebuffer(uint16_t x1, uint16_t y1, uint16_t x2, uint16_t 
     size_t h = (size_t)(y2 - y1 + 1);
     for (size_t i = 0; i < h; i++)
     {
-        tv_copy_row(&fb_write[(size_t)(i + y1) * g_pio_rgb_info->width + x1], &color_p[i * w], w);
+        uint16_t *row = &fb_write[(size_t)(i + y1) * g_pio_rgb_info->width + x1];
+        tv_copy_row(row, &color_p[i * w], w);
+#if TV_FB_STREAM
+        /* The stream reads PSRAM directly (not via the cache): write the row back now */
+        uintptr_t a = ((uintptr_t)row - XIP_BASE) & ~(uintptr_t)(XIP_CACHE_LINE_SIZE - 1);
+        uintptr_t e = ((uintptr_t)(row + w) - XIP_BASE + XIP_CACHE_LINE_SIZE - 1) & ~(uintptr_t)(XIP_CACHE_LINE_SIZE - 1);
+        xip_cache_clean_range(a, e - a);
+#endif
     }
     __dmb();
 }
@@ -474,10 +498,17 @@ void pio_rgb_dma_init(pio_rgb_info_t *info)
 
     dma_channel_config c1 = dma_channel_get_default_config(rgb_copy_chan);
     channel_config_set_transfer_data_size(&c1, DMA_SIZE_32);
-    channel_config_set_read_increment(&c1, true);
     channel_config_set_write_increment(&c1, true);
+#if TV_FB_STREAM
+    /* XIP stream FIFO -> SRAM, paced by the stream */
+    channel_config_set_read_increment(&c1, false);
+    channel_config_set_dreq(&c1, DREQ_XIP_STREAM);
+    dma_channel_configure(rgb_copy_chan, &c1, info->transfer_buffer2, (const void *)&xip_aux_hw->stream, info->transfer_size / 2, false);
+#else
+    channel_config_set_read_increment(&c1, true);
     channel_config_set_dreq(&c1, DREQ_FORCE);
     dma_channel_configure(rgb_copy_chan, &c1, info->transfer_buffer2, NULL, info->transfer_size / 2, false);
+#endif
 
     bsp_dma_channel_irq_add(1, rgb_dma_chan, dma_complete_handler_fast);
 }
@@ -496,6 +527,12 @@ static void pio_rgb_fast_prepare(void)
     {
         ((uint32_t *)fb_write)[i] = 0xffffffffu;
     }
+#if TV_FB_STREAM
+    xip_cache_clean_all();      /* the stream reads PSRAM directly */
+    xip_ctrl_hw->stream_ctr = 0;
+    while (!(xip_ctrl_hw->stat & XIP_STAT_FIFO_EMPTY_BITS))
+        (void)xip_ctrl_hw->stream_fifo;
+#endif
     __dmb();
     tv_copy_chunk_cpu(g_pio_rgb_info->transfer_buffer2, 0);
     tv_copy_chunk_cpu(g_pio_rgb_info->transfer_buffer1, 1);

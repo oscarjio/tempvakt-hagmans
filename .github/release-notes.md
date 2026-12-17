@@ -1,3 +1,7 @@
+## Nytt i 1.1.1
+- Rättning av skärmen (1.1.0 gav svart eller trasig bild): bildbufferten läses nu från PSRAM med RP2350:s XIP-streaming, som läser i full fart i bakgrunden. Vanlig DMA-läsning av PSRAM hann inte med.
+- Pixelklocka 16 MHz (som Waveshares ESP32-versioner av samma skärm) för mer marginal
+
 ## Nytt i 1.1.0
 - **Ny skärmdrivrutin:** bara det som ändras ritas om (t.ex. temperatursiffrorna), i snabbt internminne. Kopieringen från PSRAM till skärmen görs av DMA i stället för processorn, och skärmens avbrott har högsta prioritet. Ska ta bort både segheten och strecket över skärmen.
 - **Inställningar i fyra flikar** utan scrollning: Larmgränser, Givare, Justering, Service
@@ -7,7 +11,7 @@
 
 ## Filer
 - **tempvakt.uf2** – använd den här
-- tempvakt-reserv-cachad.uf2 – reserv om skärmen ser trasig ut (bildbufferten läses via cache)
+- tempvakt-reserv-20mhz.uf2 – samma som ovan men pixelklocka 20 MHz, om skärmen inte gillar 16 MHz
 - tempvakt-reserv-original-skarm.uf2 – reserv med Waveshares ursprungliga skärmdrivrutin (långsam, men bevisat fungerande)
 
 Tempvakt för **Waveshare RP2350-Touch-LCD-4.3B** + givarmodul **PTA8C04** (PT100, Modbus RTU).

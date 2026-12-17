@@ -39,4 +39,19 @@
 #define TV_FB_UNCACHED_ALIAS 1
 #endif
 
+/*
+ * 1 (default): the chunk copy reads PSRAM with the RP2350 XIP streaming FIFO
+ *    (DREQ_XIP_STREAM), which does back-to-back QMI reads in the background.
+ *    CPU writes go through the cache and each flushed row is cleaned.
+ *    Plain DMA reads of PSRAM (cached or uncached) were far too slow on hardware.
+ */
+#ifndef TV_FB_STREAM
+#define TV_FB_STREAM 1
+#endif
+
+/* Pixel clock for the fast path (Waveshare's ESP32-S3 4.3" boards run this panel at 16 MHz) */
+#ifndef TV_DISP_PCLK_HZ
+#define TV_DISP_PCLK_HZ (16 * 1000 * 1000)
+#endif
+
 #endif

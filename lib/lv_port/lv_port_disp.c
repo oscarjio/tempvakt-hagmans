@@ -109,7 +109,11 @@ void lv_port_disp_init(void)
     pio_rgb_info_t rgb_info;
     rgb_info.width = MY_DISP_HOR_RES;
     rgb_info.height = MY_DISP_VER_RES;
+#if TV_DISP_LEGACY
     rgb_info.pclk_freq = BSP_LCD_PCLK_FREQ;
+#else
+    rgb_info.pclk_freq = TV_DISP_PCLK_HZ;
+#endif
     rgb_info.mode.enabled_transfer = true;
     rgb_info.mode.enabled_psram = true;
 #if TV_DISP_LEGACY
