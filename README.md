@@ -27,9 +27,19 @@ fail-safe-reläer.
 |---|---|
 | ![Kommunikationsfel](docs/bilder/05_kommunikationsfel.png) | ![PIN](docs/bilder/06_pin.png) |
 
-| Inställningar | Diagnos |
+Inställningarna är uppdelade på fyra sidor utan rullning (flikar överst, Spara/Avbryt alltid synliga längst ned):
+
+| Larmgränser | Givare |
 |---|---|
-| ![Inställningar](docs/bilder/07_installningar.png) | ![Diagnos](docs/bilder/08_diagnos.png) |
+| ![Larmgränser](docs/bilder/07_installningar_1_larmgranser.png) | ![Givare](docs/bilder/07_installningar_2_givare.png) |
+
+| Justering | Service |
+|---|---|
+| ![Justering](docs/bilder/07_installningar_3_justering.png) | ![Service](docs/bilder/07_installningar_4_service.png) |
+
+| Diagnos |
+|---|
+| ![Diagnos](docs/bilder/08_diagnos.png) |
 
 Bilderna är renderade på PC med exakt samma UI-kod och LVGL-version som körs på
 skärmen (se `sim/`). På den riktiga skärmen kan färger och kantutjämning skilja lite.

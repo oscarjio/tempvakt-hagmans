@@ -76,8 +76,14 @@ static lv_obj_t *mk_button(lv_obj_t *parent, const char *txt, lv_color_t bg, int
 {
     lv_obj_t *b = lv_btn_create(parent);
     lv_obj_set_size(b, w, h);
+    // Ingen skugga/övertoning (basic-temat har inga övergångar): varje ritning är dyr på riktiga skärmen
     lv_obj_set_style_bg_color(b, bg, 0);
-    lv_obj_set_style_radius(b, 8, 0);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(b, lv_color_darken(bg, LV_OPA_30), LV_STATE_PRESSED);
+    lv_obj_set_style_radius(b, 6, 0);
+    lv_obj_set_style_shadow_width(b, 0, 0);
+    lv_obj_set_style_border_width(b, 0, 0);
+    lv_obj_set_style_outline_width(b, 0, 0);
     lv_obj_t *l = mk_label(b, &font_sv_20, C_TEXT, txt);
     lv_obj_center(l);
     if (cb) lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, user);
@@ -89,6 +95,7 @@ static lv_obj_t *mk_screen(void)
     lv_obj_t *s = lv_obj_create(NULL);
     lv_obj_set_style_bg_color(s, C_BG, 0);
     lv_obj_set_style_bg_opa(s, LV_OPA_COVER, 0);
+    lv_obj_set_style_pad_all(s, 0, 0);
     lv_obj_clear_flag(s, LV_OBJ_FLAG_SCROLLABLE);
     return s;
 }
@@ -99,8 +106,11 @@ static lv_obj_t *mk_box(lv_obj_t *parent, int x, int y, int w, int h, lv_color_t
     lv_obj_set_pos(o, x, y);
     lv_obj_set_size(o, w, h);
     lv_obj_set_style_bg_color(o, bg, 0);
+    lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(o, 0, 0);
-    lv_obj_set_style_radius(o, 10, 0);
+    lv_obj_set_style_shadow_width(o, 0, 0);
+    lv_obj_set_style_outline_width(o, 0, 0);
+    lv_obj_set_style_radius(o, 8, 0);
     lv_obj_set_style_pad_all(o, 10, 0);
     lv_obj_clear_flag(o, LV_OBJ_FLAG_SCROLLABLE);
     return o;
@@ -132,6 +142,7 @@ static lv_obj_t *modal_open(int w, int h)
     lv_obj_set_style_bg_opa(modal, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(modal, 0, 0);
     lv_obj_set_style_radius(modal, 0, 0);
+    lv_obj_set_style_pad_all(modal, 0, 0);
     lv_obj_clear_flag(modal, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_t *box = mk_box(modal, (800 - w) / 2, (480 - h) / 2, w, h, C_CARD);
     lv_obj_set_style_border_width(box, 2, 0);
@@ -163,7 +174,8 @@ static struct {
 static lv_obj_t *banner, *lbl_msg, *btn_ack;
 
 static void open_settings_pin(void);
-static void build_settings(void);
+static void settings_enter(void);
+static bool refresh_diag_now;
 static void build_diag(void);
 
 static void ack_cb(lv_event_t *e) { (void)e; alarm_ack(); }
@@ -177,7 +189,7 @@ static void build_main(void)
     lv_obj_set_pos(t, 16, 14);
 
     pill_status = mk_box(scr_main, 470, 8, 180, 48, C_GRAY);
-    lv_obj_set_style_radius(pill_status, 24, 0);
+    lv_obj_set_style_radius(pill_status, 12, 0);
     lv_obj_set_style_pad_all(pill_status, 0, 0);
     lbl_status = mk_label(pill_status, &font_sv_28, C_TEXT, "STARTAR");
     lv_obj_center(lbl_status);
@@ -203,8 +215,7 @@ static void build_main(void)
     lv_obj_set_width(lbl_msg, 580);
     lv_label_set_long_mode(lbl_msg, LV_LABEL_LONG_WRAP);
     lv_obj_align(lbl_msg, LV_ALIGN_LEFT_MID, 4, 0);
-    btn_ack = mk_button(banner, "Kvittera", lv_color_hex(0x00000), 160, 70, ack_cb, NULL);
-    lv_obj_set_style_bg_opa(btn_ack, LV_OPA_40, 0);
+    btn_ack = mk_button(banner, "Kvittera", C_BG, 160, 70, ack_cb, NULL);
     lv_obj_align(btn_ack, LV_ALIGN_RIGHT_MID, 0, 0);
 }
 
@@ -239,8 +250,7 @@ static void pin_matrix_cb(lv_event_t *e)
         if (pin_mode == PIN_OPEN_SETTINGS) {
             if (val == g_settings.pin) {
                 modal_close();
-                build_settings();
-                lv_scr_load(scr_set);
+                settings_enter();
             } else {
                 pin_buf[0] = 0;
                 lv_label_set_text(pin_lbl, "Fel PIN");
@@ -271,6 +281,18 @@ static void pin_open(pin_mode_t mode)
     lv_btnmatrix_set_map(m, map);
     lv_obj_set_size(m, 380, 300);
     lv_obj_set_style_text_font(m, &font_sv_28, 0);
+    lv_obj_set_style_bg_color(m, C_CARD, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(m, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_border_width(m, 0, LV_PART_MAIN);
+    lv_obj_set_style_pad_all(m, 0, LV_PART_MAIN);
+    lv_obj_set_style_pad_gap(m, 8, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(m, C_GRAY, LV_PART_ITEMS);
+    lv_obj_set_style_bg_opa(m, LV_OPA_COVER, LV_PART_ITEMS);
+    lv_obj_set_style_bg_color(m, lv_color_darken(C_GRAY, LV_OPA_30), LV_PART_ITEMS | LV_STATE_PRESSED);
+    lv_obj_set_style_text_color(m, C_TEXT, LV_PART_ITEMS);
+    lv_obj_set_style_border_width(m, 0, LV_PART_ITEMS);
+    lv_obj_set_style_shadow_width(m, 0, LV_PART_ITEMS);
+    lv_obj_set_style_radius(m, 6, LV_PART_ITEMS);
     lv_obj_align(m, LV_ALIGN_TOP_MID, 0, 44);
     lv_obj_add_event_cb(m, pin_matrix_cb, LV_EVENT_VALUE_CHANGED, NULL);
     lv_obj_t *c = mk_button(box, "Avbryt", C_GRAY, 160, 44, modal_close_cb, NULL);
@@ -281,6 +303,8 @@ static void pin_open(pin_mode_t mode)
 static void open_settings_pin(void) { pin_open(PIN_OPEN_SETTINGS); }
 
 // ---------------------------------------------------------------- inställningar
+// Sidindelade inställningar utan rullning. Alla sidor byggs en gång; byte av sida
+// döljer/visar behållare. Ingen skugga, ingen genomskinlighet, inga animationer.
 typedef enum { R_FLOAT, R_U16, R_U8, R_BOOL } row_type_t;
 typedef struct {
     const char *label;
@@ -288,11 +312,19 @@ typedef struct {
     void *ptr;
     float step, min, max;
     const char *unit;
-    lv_obj_t *val;
+    lv_obj_t *val;      // värdetext (steg-rader) eller PÅ/AV-knapp (R_BOOL)
 } row_t;
 
 #define NROWS 14
+#define NPAGES 4
+#define PAGE_Y 76
+#define ROW_H 60
+#define ROW_GAP 8
 static row_t rows[NROWS];
+static int n_rows;
+static lv_obj_t *page[NPAGES], *tab[NPAGES];
+static int cur_page;
+static const char *const page_names[NPAGES] = { "Larmgränser", "Givare", "Justering", "Service" };
 
 static void row_show(row_t *r)
 {
@@ -303,7 +335,23 @@ static void row_show(row_t *r)
     case R_U8:    snprintf(b, sizeof b, "%u", *(uint8_t *)r->ptr); break;
     default:      return;
     }
-    lv_label_set_text(r->val, b);
+    set_text(r->val, b);
+}
+
+static void bool_show(row_t *r)
+{
+    bool on = *(bool *)r->ptr;
+    lv_obj_t *l = lv_obj_get_child(r->val, 0);
+    if (on) lv_obj_add_state(r->val, LV_STATE_CHECKED); else lv_obj_clear_state(r->val, LV_STATE_CHECKED);
+    set_text(l, on ? "PÅ" : "AV");
+}
+
+// Läser in värdena från 'edit' i alla rader (efter PIN, Standard)
+static void rows_sync(void)
+{
+    for (int i = 0; i < n_rows; i++) {
+        if (rows[i].type == R_BOOL) bool_show(&rows[i]); else row_show(&rows[i]);
+    }
 }
 
 static void row_step_cb(lv_event_t *e)
@@ -334,59 +382,53 @@ static void row_step_cb(lv_event_t *e)
     row_show(r);
 }
 
-static void row_switch_cb(lv_event_t *e)
+static void row_toggle_cb(lv_event_t *e)
 {
     row_t *r = lv_event_get_user_data(e);
-    *(bool *)r->ptr = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
+    *(bool *)r->ptr = !*(bool *)r->ptr;
+    bool_show(r);
 }
 
-static void add_row(lv_obj_t *list, int idx, const char *label, row_type_t type, void *ptr,
+// Rad nummer 'slot' (0..4) på sidan
+static void add_row(int pg, int slot, const char *label, row_type_t type, void *ptr,
                     float step, float min, float max, const char *unit)
 {
+    int idx = n_rows++;
     row_t *r = &rows[idx];
     r->label = label; r->type = type; r->ptr = ptr;
     r->step = step; r->min = min; r->max = max; r->unit = unit;
 
-    lv_obj_t *row = lv_obj_create(list);
-    lv_obj_set_size(row, 760, 64);
-    lv_obj_set_style_bg_color(row, C_CARD, 0);
-    lv_obj_set_style_border_width(row, 0, 0);
-    lv_obj_set_style_pad_all(row, 6, 0);
-    lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t *row = mk_box(page[pg], 0, slot * (ROW_H + ROW_GAP), 780, ROW_H, C_CARD);
+    lv_obj_set_style_pad_all(row, 0, 0);
     lv_obj_t *l = mk_label(row, &font_sv_20, C_TEXT, label);
-    lv_obj_align(l, LV_ALIGN_LEFT_MID, 6, 0);
+    lv_obj_align(l, LV_ALIGN_LEFT_MID, 14, 0);
 
     if (type == R_BOOL) {
-        lv_obj_t *sw = lv_switch_create(row);
-        lv_obj_set_size(sw, 90, 44);
-        lv_obj_align(sw, LV_ALIGN_RIGHT_MID, -10, 0);
-        if (*(bool *)ptr) lv_obj_add_state(sw, LV_STATE_CHECKED);
-        lv_obj_add_event_cb(sw, row_switch_cb, LV_EVENT_VALUE_CHANGED, r);
-        r->val = NULL;
+        lv_obj_t *b = mk_button(row, "AV", C_GRAY, 140, 50, row_toggle_cb, r);
+        lv_obj_add_flag(b, LV_OBJ_FLAG_CHECKABLE);
+        lv_obj_set_style_bg_color(b, C_GREEN, LV_STATE_CHECKED);
+        lv_obj_align(b, LV_ALIGN_RIGHT_MID, -6, 0);
+        r->val = b;
         return;
     }
-    lv_obj_t *minus = mk_button(row, LV_SYMBOL_MINUS, C_GRAY, 64, 50, NULL, NULL);
-    lv_obj_align(minus, LV_ALIGN_RIGHT_MID, -224, 0);
-    lv_obj_t *plus = mk_button(row, LV_SYMBOL_PLUS, C_GRAY, 64, 50, NULL, NULL);
-    lv_obj_align(plus, LV_ALIGN_RIGHT_MID, 0, 0);
+    lv_obj_t *minus = mk_button(row, LV_SYMBOL_MINUS, C_GRAY, 90, 50, NULL, NULL);
+    lv_obj_align(minus, LV_ALIGN_RIGHT_MID, -276, 0);
+    lv_obj_t *plus = mk_button(row, LV_SYMBOL_PLUS, C_GRAY, 90, 50, NULL, NULL);
+    lv_obj_align(plus, LV_ALIGN_RIGHT_MID, -6, 0);
     intptr_t code = idx << 1;
     lv_obj_add_event_cb(minus, row_step_cb, LV_EVENT_CLICKED, (void *)(code));
     lv_obj_add_event_cb(minus, row_step_cb, LV_EVENT_LONG_PRESSED_REPEAT, (void *)(code));
     lv_obj_add_event_cb(plus, row_step_cb, LV_EVENT_CLICKED, (void *)(code | 1));
     lv_obj_add_event_cb(plus, row_step_cb, LV_EVENT_LONG_PRESSED_REPEAT, (void *)(code | 1));
     r->val = mk_label(row, &font_sv_28, C_TEXT, "");
-    lv_obj_set_width(r->val, 150);
+    lv_obj_set_width(r->val, 160);
     lv_obj_set_style_text_align(r->val, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_align(r->val, LV_ALIGN_RIGHT_MID, -70, 0);
-    row_show(r);
+    lv_obj_align(r->val, LV_ALIGN_RIGHT_MID, -106, 0);
 }
 
 static void goto_main(void)
 {
     lv_scr_load(scr_main);
-    // Asynkron radering: vi kan anropas från en knapp på sidan som tas bort
-    if (scr_set)  { lv_obj_del_async(scr_set);  scr_set = NULL; }
-    if (scr_diag) { lv_obj_del_async(scr_diag); scr_diag = NULL; }
 }
 
 static void save_cb(lv_event_t *e)
@@ -415,10 +457,9 @@ static void diag_cb(lv_event_t *e)
 {
     (void)e;
     build_diag();
+    refresh_diag_now = true;
     lv_scr_load(scr_diag);
 }
-
-static bool edit_loaded;   // true = bygg sidan från 'edit' i stället för g_settings
 
 static void defaults_cb(lv_event_t *e)
 {
@@ -426,64 +467,86 @@ static void defaults_cb(lv_event_t *e)
     uint16_t pin = edit.pin;
     settings_defaults(&edit);
     edit.pin = pin;                      // PIN-koden behålls
-    lv_obj_t *old = scr_set;
-    edit_loaded = true;
-    build_settings();                    // bygg om sidan med standardvärdena
-    lv_scr_load(scr_set);
-    lv_obj_del_async(old);
+    rows_sync();
     show_message("Standardvärden", "Standardvärden är inlästa. Tryck Spara för att använda dem.");
+}
+
+static void show_page(int p)
+{
+    cur_page = p;
+    for (int i = 0; i < NPAGES; i++) {
+        set_hidden(page[i], i != p);
+        set_bg(tab[i], i == p ? C_BLUE : C_CARD);
+    }
+}
+
+static void tab_cb(lv_event_t *e)
+{
+    int p = (int)(intptr_t)lv_event_get_user_data(e);
+    if (p != cur_page) show_page(p);
+}
+
+// Stor knapp på servicesidan
+static void svc_button(int slot, const char *txt, const char *sub, lv_color_t bg, lv_event_cb_t cb)
+{
+    lv_obj_t *b = mk_button(page[3], txt, bg, 380, 150, cb, NULL);
+    lv_obj_set_pos(b, (slot & 1) * 400, (slot >> 1) * 170);
+    lv_obj_t *l = lv_obj_get_child(b, 0);
+    lv_obj_set_style_text_font(l, &font_sv_28, 0);
+    lv_obj_align(l, LV_ALIGN_CENTER, 0, -16);
+    lv_obj_t *s = mk_label(b, &font_sv_20, C_TEXT, sub);
+    lv_obj_align(s, LV_ALIGN_CENTER, 0, 24);
 }
 
 static void build_settings(void)
 {
-    if (!edit_loaded) { edit = g_settings; }
-    edit_loaded = false;
-
+    if (scr_set) return;
     scr_set = mk_screen();
-    lv_obj_t *t = mk_label(scr_set, &font_sv_28, C_TEXT, "Inställningar");
-    lv_obj_set_pos(t, 16, 14);
 
-    lv_obj_t *list = lv_obj_create(scr_set);
-    lv_obj_set_pos(list, 0, 60);
-    lv_obj_set_size(list, 800, 340);
-    lv_obj_set_style_bg_opa(list, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_border_width(list, 0, 0);
-    lv_obj_set_style_pad_row(list, 6, 0);
-    lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_scroll_dir(list, LV_DIR_VER);
+    for (int i = 0; i < NPAGES; i++) {
+        tab[i] = mk_button(scr_set, page_names[i], C_CARD, 188, 56, tab_cb, (void *)(intptr_t)i);
+        lv_obj_set_pos(tab[i], 9 + i * 198, 8);
+        page[i] = mk_box(scr_set, 10, PAGE_Y, 780, 336, C_BG);
+        lv_obj_set_style_pad_all(page[i], 0, 0);
+    }
 
-    int i = 0;
-    add_row(list, i++, "Larmgräns tank",            R_FLOAT, &edit.tank_limit,      0.1f, -20, 80, "°C");
-    add_row(list, i++, "Larmgräns omgivning",       R_FLOAT, &edit.amb_limit,       0.1f, -20, 80, "°C");
-    add_row(list, i++, "Hysteres",                  R_FLOAT, &edit.hysteresis,      0.1f, 0.1f, 5, "°C");
-    add_row(list, i++, "Larmfördröjning",           R_U16,   &edit.alarm_delay_s,   1, 0, 600, "s");
-    add_row(list, i++, "Dubbla givare tank (kanal 1+3)",      R_BOOL, &edit.tank_dual, 0, 0, 0, "");
-    add_row(list, i++, "Dubbla givare omgivning (kanal 2+4)", R_BOOL, &edit.amb_dual,  0, 0, 0, "");
-    add_row(list, i++, "Avvikelsegräns A/B",        R_FLOAT, &edit.deviation_limit, 0.1f, 0.2f, 10, "°C");
-    add_row(list, i++, "Avvikelsefördröjning",      R_U16,   &edit.deviation_delay_s, 5, 5, 3600, "s");
-    add_row(list, i++, "Reläåterföring (DI0/DI1)",  R_BOOL,  &edit.feedback_enabled, 0, 0, 0, "");
-    add_row(list, i++, "Justering kanal 1 (tank)",       R_FLOAT, &edit.offset[0], 0.1f, -5, 5, "°C");
-    add_row(list, i++, "Justering kanal 2 (omgivning)",  R_FLOAT, &edit.offset[1], 0.1f, -5, 5, "°C");
-    add_row(list, i++, "Justering kanal 3 (tank B)",     R_FLOAT, &edit.offset[2], 0.1f, -5, 5, "°C");
-    add_row(list, i++, "Justering kanal 4 (omgivning B)",R_FLOAT, &edit.offset[3], 0.1f, -5, 5, "°C");
-    add_row(list, i++, "Modbus-adress givarmodul",  R_U8,    &edit.slave_addr,      1, 1, 247, "");
+    add_row(0, 0, "Larmgräns tank",      R_FLOAT, &edit.tank_limit,    0.1f, -20, 80, "°C");
+    add_row(0, 1, "Larmgräns omgivning", R_FLOAT, &edit.amb_limit,     0.1f, -20, 80, "°C");
+    add_row(0, 2, "Hysteres",            R_FLOAT, &edit.hysteresis,    0.1f, 0.1f, 5, "°C");
+    add_row(0, 3, "Larmfördröjning",     R_U16,   &edit.alarm_delay_s, 1, 0, 600, "s");
 
-    // Knapprad
-    lv_obj_t *bar = lv_obj_create(scr_set);
-    lv_obj_set_pos(bar, 0, 404);
-    lv_obj_set_size(bar, 800, 76);
-    lv_obj_set_style_bg_opa(bar, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_border_width(bar, 0, 0);
-    lv_obj_set_style_pad_all(bar, 6, 0);
-    lv_obj_set_flex_flow(bar, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(bar, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_clear_flag(bar, LV_OBJ_FLAG_SCROLLABLE);
-    mk_button(bar, "Spara", C_GREEN, 120, 60, save_cb, NULL);
-    mk_button(bar, "Avbryt", C_GRAY, 120, 60, cancel_cb, NULL);
-    mk_button(bar, "Testa larm", C_ORANGE, 130, 60, test_cb, NULL);
-    mk_button(bar, "Diagnos", C_BLUE, 120, 60, diag_cb, NULL);
-    mk_button(bar, "Byt PIN", C_GRAY, 120, 60, newpin_cb, NULL);
-    mk_button(bar, "Standard", C_GRAY, 120, 60, defaults_cb, NULL);
+    add_row(1, 0, "Dubbla givare tank (kanal 1+3)",      R_BOOL, &edit.tank_dual, 0, 0, 0, "");
+    add_row(1, 1, "Dubbla givare omgivning (kanal 2+4)", R_BOOL, &edit.amb_dual,  0, 0, 0, "");
+    add_row(1, 2, "Avvikelsegräns A/B",       R_FLOAT, &edit.deviation_limit,   0.1f, 0.2f, 10, "°C");
+    add_row(1, 3, "Avvikelsefördröjning",     R_U16,   &edit.deviation_delay_s, 5, 5, 3600, "s");
+    add_row(1, 4, "Reläåterföring (DI0/DI1)", R_BOOL,  &edit.feedback_enabled,  0, 0, 0, "");
+
+    add_row(2, 0, "Justering kanal 1 (tank)",        R_FLOAT, &edit.offset[0], 0.1f, -5, 5, "°C");
+    add_row(2, 1, "Justering kanal 2 (omgivning)",   R_FLOAT, &edit.offset[1], 0.1f, -5, 5, "°C");
+    add_row(2, 2, "Justering kanal 3 (tank B)",      R_FLOAT, &edit.offset[2], 0.1f, -5, 5, "°C");
+    add_row(2, 3, "Justering kanal 4 (omgivning B)", R_FLOAT, &edit.offset[3], 0.1f, -5, 5, "°C");
+    add_row(2, 4, "Modbus-adress givarmodul",        R_U8,    &edit.slave_addr, 1, 1, 247, "");
+
+    svc_button(0, "Testa larm", "Drar och släpper reläerna", C_ORANGE, test_cb);
+    svc_button(1, "Diagnos", "Modbus, råvärden och händelser", C_BLUE, diag_cb);
+    svc_button(2, "Byt PIN", "Ny PIN gäller efter Spara", C_GRAY, newpin_cb);
+    svc_button(3, "Standard", "Läs in fabriksvärden", C_GRAY, defaults_cb);
+
+    // Spara/Avbryt syns alltid
+    mk_button(scr_set, "Spara", C_GREEN, 385, 56, save_cb, NULL);
+    lv_obj_set_pos(lv_obj_get_child(scr_set, -1), 10, 418);
+    mk_button(scr_set, "Avbryt", C_GRAY, 385, 56, cancel_cb, NULL);
+    lv_obj_set_pos(lv_obj_get_child(scr_set, -1), 405, 418);
+}
+
+// Anropas när PIN-koden godkänts
+static void settings_enter(void)
+{
+    build_settings();
+    edit = g_settings;
+    rows_sync();
+    show_page(0);
+    lv_scr_load(scr_set);
 }
 
 // ---------------------------------------------------------------- diagnos
@@ -493,12 +556,11 @@ static void diag_back_cb(lv_event_t *e)
 {
     (void)e;
     lv_scr_load(scr_set);
-    if (scr_diag) { lv_obj_del_async(scr_diag); scr_diag = NULL; }
 }
 
 static void build_diag(void)
 {
-    if (scr_diag) { lv_obj_del_async(scr_diag); scr_diag = NULL; }
+    if (scr_diag) return;
     scr_diag = mk_screen();
     lv_obj_t *t = mk_label(scr_diag, &font_sv_28, C_TEXT, "Diagnos");
     lv_obj_set_pos(t, 16, 14);
@@ -506,10 +568,11 @@ static void build_diag(void)
     lv_obj_set_pos(b, 648, 8);
     lbl_diag_left = mk_label(scr_diag, &font_sv_20, C_TEXT, "");
     lv_obj_set_pos(lbl_diag_left, 16, 70);
-    lv_obj_set_width(lbl_diag_left, 380);
+    lv_obj_set_size(lbl_diag_left, 380, 400);
+    lv_label_set_long_mode(lbl_diag_left, LV_LABEL_LONG_CLIP);
     lbl_diag_right = mk_label(scr_diag, &font_sv_20, C_TEXT, "");
     lv_obj_set_pos(lbl_diag_right, 410, 70);
-    lv_obj_set_width(lbl_diag_right, 380);
+    lv_obj_set_size(lbl_diag_right, 380, 400);
     lv_label_set_long_mode(lbl_diag_right, LV_LABEL_LONG_WRAP);
 }
 
@@ -619,7 +682,11 @@ void ui_refresh(uint32_t now_ms)
         if (act == scr_main) refresh_main(now_ms);
         else if (scr_diag && act == scr_diag) {
             static uint32_t next_diag;
-            if ((int32_t)(now_ms - next_diag) >= 0) { next_diag = now_ms + 1000; refresh_diag(now_ms); }
+            if (refresh_diag_now || (int32_t)(now_ms - next_diag) >= 0) {
+                refresh_diag_now = false;
+                next_diag = now_ms + 1000;
+                refresh_diag(now_ms);
+            }
         }
     }
 
@@ -630,7 +697,8 @@ void ui_refresh(uint32_t now_ms)
 void ui_init(void)
 {
     lv_disp_t *d = lv_disp_get_default();
-    lv_theme_t *th = lv_theme_default_init(d, C_BLUE, C_ORANGE, true, &font_sv_20);
+    // Minimal tema (inga övergångar/skuggor); allt utseende sätts i denna fil
+    lv_theme_t *th = lv_theme_basic_init(d);
     lv_disp_set_theme(d, th);
     build_main();
     lv_scr_load(scr_main);
@@ -638,14 +706,17 @@ void ui_init(void)
 
 #ifdef UI_SIM
 // Används bara av PC-simulatorn (sim/) för att ta skärmbilder till README.
-void ui_sim_show(int page)
+void ui_sim_show(int page_no)
 {
     modal_close();
-    switch (page) {
+    switch (page_no) {
     case 0: lv_scr_load(scr_main); break;
     case 1: pin_open(PIN_OPEN_SETTINGS); strcpy(pin_buf, "12"); pin_show(); break;
-    case 2: build_settings(); lv_scr_load(scr_set); break;
-    case 3: build_diag(); lv_scr_load(scr_diag); break;
+    case 2: case 3: case 4: case 5:
+        settings_enter();
+        show_page(page_no - 2);
+        break;
+    case 6: build_diag(); refresh_diag_now = true; lv_scr_load(scr_diag); break;
     }
 }
 #endif

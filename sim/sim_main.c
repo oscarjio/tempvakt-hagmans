@@ -139,7 +139,12 @@ int main(int argc, char **argv)
 
     // 6. PIN, inställningar, diagnos
     ui_sim_show(1); run(500); save(dir, "06_pin");
-    ui_sim_show(2); run(500); save(dir, "07_installningar");
-    ui_sim_show(3); run(800); save(dir, "08_diagnos");
+    ui_sim_show(2); run(500); save(dir, "07_installningar_1_larmgranser");
+    g_settings.tank_dual = true; g_settings.feedback_enabled = true;   // visa PÅ-läget
+    ui_sim_show(3); run(500); save(dir, "07_installningar_2_givare");
+    g_settings.tank_dual = false; g_settings.feedback_enabled = false;
+    ui_sim_show(4); run(500); save(dir, "07_installningar_3_justering");
+    ui_sim_show(5); run(500); save(dir, "07_installningar_4_service");
+    ui_sim_show(6); run(800); save(dir, "08_diagnos");
     return 0;
 }
