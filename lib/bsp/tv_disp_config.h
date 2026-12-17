@@ -16,6 +16,26 @@
 #define TV_DISP_LEGACY 0
 #endif
 
+/*
+ * TV_DISP_HYBRID = 1: Waveshare's proven scan-out (CPU copies PSRAM -> SRAM in
+ * the DMA IRQ) but with ONE framebuffer and LVGL partial rendering, so only
+ * changed areas are drawn. Ignored when TV_DISP_LEGACY = 1.
+ */
+#ifndef TV_DISP_HYBRID
+#define TV_DISP_HYBRID 0
+#endif
+#if TV_DISP_LEGACY
+#undef TV_DISP_HYBRID
+#define TV_DISP_HYBRID 0
+#endif
+/* Waveshare's scan-out code is used in both legacy and hybrid mode */
+#define TV_SCANOUT_LEGACY (TV_DISP_LEGACY || TV_DISP_HYBRID)
+
+/* Scan-out chunk size in hybrid mode (CPU copy, 480 / lines must be an integer) */
+#ifndef TV_HYBRID_CHUNK_LINES
+#define TV_HYBRID_CHUNK_LINES 40
+#endif
+
 /* Scan-out chunk size in display lines (480 / lines must be an EVEN integer). */
 #ifndef TV_DISP_CHUNK_LINES
 #define TV_DISP_CHUNK_LINES 16

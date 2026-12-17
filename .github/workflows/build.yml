@@ -26,9 +26,9 @@ jobs:
           cmake -S . -B build -G Ninja
           cmake --build build
           # Reservvarianter av skärmdrivrutinen, om standardläget strular på hårdvaran
-          cmake -S . -B build-20 -G Ninja -DTV_DISP_PCLK_HZ=20000000
-          cmake --build build-20
-          cp build-20/tempvakt.uf2 build/tempvakt-reserv-20mhz.uf2
+          cmake -S . -B build-stream -G Ninja -DTV_DISP_HYBRID=0
+          cmake --build build-stream
+          cp build-stream/tempvakt.uf2 build/tempvakt-test-stream.uf2
           cmake -S . -B build-orig -G Ninja -DTV_DISP_LEGACY=1
           cmake --build build-orig
           cp build-orig/tempvakt.uf2 build/tempvakt-reserv-original-skarm.uf2

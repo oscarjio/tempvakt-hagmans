@@ -28,8 +28,14 @@ static lv_area_t last_area;
 static lv_disp_drv_t disp_drv;                         /*Descriptor of a display driver*/
 
 #if !TV_DISP_LEGACY
+#if TV_DISP_HYBRID
+_Static_assert((MY_DISP_VER_RES % TV_HYBRID_CHUNK_LINES) == 0, "TV_HYBRID_CHUNK_LINES must divide 480");
+#define TV_CHUNK_LINES TV_HYBRID_CHUNK_LINES
+#else
 _Static_assert((MY_DISP_VER_RES % TV_DISP_CHUNK_LINES) == 0 && ((MY_DISP_VER_RES / TV_DISP_CHUNK_LINES) % 2) == 0,
                "TV_DISP_CHUNK_LINES must divide 480 into an even number of chunks");
+#define TV_CHUNK_LINES TV_DISP_CHUNK_LINES
+#endif
 
 /* Partial rendering: copy the rendered area from the SRAM draw buffer into the single PSRAM framebuffer */
 static void disp_flush(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *color_p)
@@ -125,7 +131,7 @@ void lv_port_disp_init(void)
     rgb_info.transfer_buffer2 = malloc(rgb_info.transfer_size * sizeof(uint16_t));
     rgb_info.dma_flush_done_cb = disp_flush_done;
 #else
-    rgb_info.transfer_size = MY_DISP_HOR_RES * TV_DISP_CHUNK_LINES;
+    rgb_info.transfer_size = MY_DISP_HOR_RES * TV_CHUNK_LINES;
     rgb_info.mode.double_buffer = false;
     /* One framebuffer. 32 bytes of padding before/after keep it off the allocator's
      * bookkeeping cache lines in PSRAM (see pio_rgb.c, XIP cache notes). */

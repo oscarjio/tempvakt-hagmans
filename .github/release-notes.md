@@ -1,3 +1,11 @@
+## Nytt i 1.1.2
+- Skärmen använder Waveshares beprövade sätt att skicka bilden till panelen, men med **en** bildbuffert och bara ändrade ytor ritas om. 1.1.1 tappade bilddata (Skärmfel ~30/s), vilket gav blinkande och en svag skuggbild.
+
+## Filer
+- **tempvakt.uf2** – använd den här
+- tempvakt-test-stream.uf2 – 1.1.1-läget (XIP-streaming), bara för test
+- tempvakt-reserv-original-skarm.uf2 – Waveshares ursprungliga skärmdrivrutin (långsam men fungerar)
+
 ## Nytt i 1.1.1
 - Rättning av skärmen (1.1.0 gav svart eller trasig bild): bildbufferten läses nu från PSRAM med RP2350:s XIP-streaming, som läser i full fart i bakgrunden. Vanlig DMA-läsning av PSRAM hann inte med.
 - Pixelklocka 16 MHz (som Waveshares ESP32-versioner av samma skärm) för mer marginal
@@ -7,12 +15,6 @@
 - **Inställningar i fyra flikar** utan scrollning: Larmgränser, Givare, Justering, Service
 - Enklare tema utan animationer, genomskinlighet eller skuggor
 - Ingen USB-utskrift varje sekund vid Modbus-fel
-- Diagnossidan visar "Skärmfel (DMA)" – ska stå kvar på 0
-
-## Filer
-- **tempvakt.uf2** – använd den här
-- tempvakt-reserv-20mhz.uf2 – samma som ovan men pixelklocka 20 MHz, om skärmen inte gillar 16 MHz
-- tempvakt-reserv-original-skarm.uf2 – reserv med Waveshares ursprungliga skärmdrivrutin (långsam, men bevisat fungerande)
 
 Tempvakt för **Waveshare RP2350-Touch-LCD-4.3B** + givarmodul **PTA8C04** (PT100, Modbus RTU).
 

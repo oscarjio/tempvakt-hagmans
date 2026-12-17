@@ -27,16 +27,17 @@ endif()
 add_subdirectory(lib/no-OS-FatFS-SD-SDIO-SPI-RPi-Pico/src)
 # Skärmläge (se lib/bsp/tv_disp_config.h). Används för reservvarianterna i releasen.
 set(TV_DISP_LEGACY 0 CACHE STRING "1 = Waveshares ursprungliga skärmdrivrutin")
+set(TV_DISP_HYBRID 1 CACHE STRING "1 = Waveshares överföring men bara ändrade ytor ritas")
 set(TV_FB_UNCACHED_ALIAS 1 CACHE STRING "1 = bildbufferten via ocachat PSRAM-alias")
 set(TV_DISP_PCLK_HZ 16000000 CACHE STRING "Pixelklocka i nya skärmläget")
-add_compile_definitions(TV_DISP_LEGACY=${TV_DISP_LEGACY} TV_FB_UNCACHED_ALIAS=${TV_FB_UNCACHED_ALIAS} TV_DISP_PCLK_HZ=${TV_DISP_PCLK_HZ})
+add_compile_definitions(TV_DISP_LEGACY=${TV_DISP_LEGACY} TV_DISP_HYBRID=${TV_DISP_HYBRID} TV_FB_UNCACHED_ALIAS=${TV_FB_UNCACHED_ALIAS} TV_DISP_PCLK_HZ=${TV_DISP_PCLK_HZ})
 
 add_subdirectory(lib/bsp)
 add_subdirectory(lib/lvgl)
 add_subdirectory(lib/psramlib)
 
 # Firmwareversion visas på diagnossidan
-set(TEMPVAKT_VERSION "1.1.1")
+set(TEMPVAKT_VERSION "1.1.2")
 
 add_executable(tempvakt
     app/main.c

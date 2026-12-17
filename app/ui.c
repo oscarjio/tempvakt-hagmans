@@ -14,13 +14,14 @@
 #include <string.h>
 #ifndef UI_SIM
 #include "tv_disp_config.h"
-#if !TV_DISP_LEGACY
+#if !TV_SCANOUT_LEGACY
 extern volatile uint32_t pio_rgb_underruns;   // skärm-DMA hann inte (lib/bsp/pio_rgb.c)
 #define DISP_UNDERRUNS() ((unsigned long)pio_rgb_underruns)
 #endif
 #endif
 #ifndef DISP_UNDERRUNS
 #define DISP_UNDERRUNS() 0ul
+#define DISP_NO_COUNTER 1
 #endif
 
 // ---- Ändra bara när något faktiskt ändras. Skärmen ritas om helt (full_refresh) vid
@@ -598,7 +599,12 @@ static void refresh_diag(uint32_t now_ms)
     int n = 0;
     char up[24], v[16];
     fmt_uptime(up, sizeof up, now_ms);
-    n += snprintf(buf + n, sizeof buf - n, "Version %s   Drifttid %s\nSkärmfel (DMA): %lu\n", TEMPVAKT_VERSION, up, DISP_UNDERRUNS());
+    n += snprintf(buf + n, sizeof buf - n, "Version %s   Drifttid %s\n", TEMPVAKT_VERSION, up);
+#ifndef DISP_NO_COUNTER
+    n += snprintf(buf + n, sizeof buf - n, "Skärmfel (DMA): %lu\n", DISP_UNDERRUNS());
+#else
+    n += snprintf(buf + n, sizeof buf - n, "\n");
+#endif
     n += snprintf(buf + n, sizeof buf - n, "Modbus adress %u, %d baud\n", g_settings.slave_addr, CFG_RS485_BAUD);
     n += snprintf(buf + n, sizeof buf - n, "Senast: %s\nOK: %lu   Fel: %lu   I rad: %lu\n\n",
                   mb_result_str(g_sensors.last_result), (unsigned long)g_sensors.ok_count,

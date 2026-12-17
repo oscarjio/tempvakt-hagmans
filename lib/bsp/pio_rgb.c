@@ -27,7 +27,7 @@ static int rgb_dma_chan;
 static pio_rgb_info_t *g_pio_rgb_info;
 static uint16_t *buffer;
 
-#if TV_DISP_LEGACY
+#if TV_SCANOUT_LEGACY
 uint16_t test_count = 0;
 void __no_inline_not_in_flash_func(dma_complete_handler)(void)
 {
@@ -147,7 +147,7 @@ void __no_inline_not_in_flash_func(dma_complete_handler)(void)
     }
 }
 
-#endif /* TV_DISP_LEGACY */
+#endif /* TV_SCANOUT_LEGACY */
 
 /**
  * @brief 切换帧缓冲区
@@ -170,7 +170,7 @@ uint16_t *pio_rgb_get_free_framebuffer(void)
     return g_pio_rgb_info->_framebuffer;
 }
 
-#if TV_DISP_LEGACY
+#if TV_SCANOUT_LEGACY
 /**
  * @brief 更新帧缓冲区的内容
  */
@@ -198,7 +198,7 @@ void pio_rgb_update_framebuffer(uint16_t x1, uint16_t y1, uint16_t x2, uint16_t 
     }
 }
 
-#endif /* TV_DISP_LEGACY */
+#endif /* TV_SCANOUT_LEGACY */
 
 static inline void hsync_program_init(PIO pio, uint sm, uint offset, uint pin, float div)
 {
@@ -324,7 +324,7 @@ static inline void rgb_program_init(PIO pio, uint sm, uint offset, uint pin, flo
     // pio_sm_set_enabled(pio, sm, true);
 }
 
-#if TV_DISP_LEGACY
+#if TV_SCANOUT_LEGACY
 void pio_rgb_dma_init(pio_rgb_info_t *info)
 {
     dma_channel_config c0 = dma_channel_get_default_config(rgb_dma_chan);
@@ -346,9 +346,9 @@ void pio_rgb_dma_init(pio_rgb_info_t *info)
     bsp_dma_channel_irq_add(1, rgb_dma_chan, dma_complete_handler);
 }
 
-#endif /* TV_DISP_LEGACY */
+#endif /* TV_SCANOUT_LEGACY */
 
-#if !TV_DISP_LEGACY
+#if !TV_SCANOUT_LEGACY
 /* ------------------------------------------------------------------------
  * Fast scan-out path (single PSRAM framebuffer, DMA PSRAM -> SRAM -> PIO)
  *
@@ -541,7 +541,7 @@ static void pio_rgb_fast_prepare(void)
     /* The panel refresh must win over CPU/other DMA on the bus fabric */
     busctrl_hw->priority = BUSCTRL_BUS_PRIORITY_DMA_R_BITS | BUSCTRL_BUS_PRIORITY_DMA_W_BITS;
 }
-#endif /* !TV_DISP_LEGACY */
+#endif /* !TV_SCANOUT_LEGACY */
 
 void pio_rgb_init(pio_rgb_info_t *info, pio_rgb_pin_t *pin)
 {
@@ -557,7 +557,7 @@ void pio_rgb_init(pio_rgb_info_t *info, pio_rgb_pin_t *pin)
     // printf("pio_rgb_init framebuffer2:0x%x\r\n", g_pio_rgb_info->framebuffer2);
     // printf("pio_rgb_init _framebuffer:0x%x\r\n", g_pio_rgb_info->_framebuffer);
 
-#if !TV_DISP_LEGACY
+#if !TV_SCANOUT_LEGACY
     pio_rgb_fast_prepare();
 #endif
 
@@ -595,7 +595,7 @@ void pio_rgb_init(pio_rgb_info_t *info, pio_rgb_pin_t *pin)
     pio_enable_sm_mask_in_sync(RGB_COLOR_DATA_PIO, ((1u << rgb_de_sm) | (1u << rgb_sm)));
     pio_enable_sm_mask_in_sync(RGB_SYNC_PIO, ((1u << hsync_sm) | (1u << vsync_sm)));
 
-#if TV_DISP_LEGACY
+#if TV_SCANOUT_LEGACY
     dma_complete_handler();
 #else
     /* kick off scan-out: chunk 0 (chunk 1 is already waiting in the other buffer) */

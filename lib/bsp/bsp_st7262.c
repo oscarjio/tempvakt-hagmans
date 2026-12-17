@@ -103,7 +103,7 @@ static void bsp_st7262_init(void)
         return;
     }
 
-#if TV_DISP_LEGACY
+#if TV_SCANOUT_LEGACY
     for (size_t i = 0; i < rgb_info->width * rgb_info->height; i++)
     {
         rgb_info->framebuffer1[i] = 0xffff;
