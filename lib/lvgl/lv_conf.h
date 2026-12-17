@@ -24,7 +24,15 @@
  *====================*/
 
 /*Color depth: 1 (1 byte per pixel), 8 (RGB332), 16 (RGB565), 32 (ARGB8888)*/
+/* Tempvakt: 8-bit RGB332 when the framebuffer lives in SRAM (lib/bsp/tv_disp_config.h) */
+#ifndef TV_DISP_SRAM8
+#define TV_DISP_SRAM8 1
+#endif
+#if TV_DISP_SRAM8 && !(defined(TV_DISP_LEGACY) && TV_DISP_LEGACY) && !(defined(TV_DISP_HYBRID) && TV_DISP_HYBRID)
+#define LV_COLOR_DEPTH 8
+#else
 #define LV_COLOR_DEPTH 16
+#endif
 
 /*Swap the 2 bytes of RGB565 color. Useful if the display has an 8-bit interface (e.g. SPI)*/
 #define LV_COLOR_16_SWAP 0
@@ -60,10 +68,18 @@
     #endif
 
 #else       /*LV_MEM_CUSTOM*/
+    #if LV_COLOR_DEPTH == 8 && !defined(UI_SIM)
+    /* Tempvakt SRAM8: the framebuffer takes most of SRAM, LVGL objects go to PSRAM */
+    #define LV_MEM_CUSTOM_INCLUDE "rp_pico_alloc.h"
+    #define LV_MEM_CUSTOM_ALLOC   rp_mem_malloc
+    #define LV_MEM_CUSTOM_FREE    rp_mem_free
+    #define LV_MEM_CUSTOM_REALLOC rp_mem_realloc
+    #else
     #define LV_MEM_CUSTOM_INCLUDE <stdlib.h>   /*Header for the dynamic memory function*/
     #define LV_MEM_CUSTOM_ALLOC   malloc
     #define LV_MEM_CUSTOM_FREE    free
     #define LV_MEM_CUSTOM_REALLOC realloc
+    #endif
 #endif     /*LV_MEM_CUSTOM*/
 
 /*Number of the intermediate memory buffer used during rendering and other internal processing mechanisms.

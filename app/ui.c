@@ -14,7 +14,7 @@
 #include <string.h>
 #ifndef UI_SIM
 #include "tv_disp_config.h"
-#if !TV_SCANOUT_LEGACY
+#if !TV_SCANOUT_LEGACY && !TV_DISP_SRAM8
 extern volatile uint32_t pio_rgb_underruns;   // skärm-DMA hann inte (lib/bsp/pio_rgb.c)
 #define DISP_UNDERRUNS() ((unsigned long)pio_rgb_underruns)
 #endif
@@ -54,17 +54,18 @@ LV_FONT_DECLARE(font_sv_20);
 LV_FONT_DECLARE(font_sv_28);
 LV_FONT_DECLARE(font_big_96);
 
-#define C_BG      lv_color_hex(0x15181C)
-#define C_CARD    lv_color_hex(0x262B31)
+// Färger valda så att de hamnar exakt på RGB332-nivåer (8-bitars bildbuffert)
+#define C_BG      lv_color_hex(0x000000)
+#define C_CARD    lv_color_hex(0x202040)
 #define C_TEXT    lv_color_hex(0xFFFFFF)
-#define C_DIM     lv_color_hex(0xA0A8B0)
-#define C_GREEN   lv_color_hex(0x2E7D32)
-#define C_RED     lv_color_hex(0xC62828)
-#define C_RED_DK  lv_color_hex(0x5A1212)
-#define C_YELLOW  lv_color_hex(0xF9A825)
-#define C_ORANGE  lv_color_hex(0xEF6C00)
-#define C_GRAY    lv_color_hex(0x5F6770)
-#define C_BLUE    lv_color_hex(0x1E6FD9)
+#define C_DIM     lv_color_hex(0xA0A080)
+#define C_GREEN   lv_color_hex(0x208000)
+#define C_RED     lv_color_hex(0xC00000)
+#define C_RED_DK  lv_color_hex(0x600000)
+#define C_YELLOW  lv_color_hex(0xE0A000)
+#define C_ORANGE  lv_color_hex(0xE06000)
+#define C_GRAY    lv_color_hex(0x404040)
+#define C_BLUE    lv_color_hex(0x2060C0)
 
 // ---------------------------------------------------------------- hjälpfunktioner
 static void fmt_c(char *b, int n, float v)

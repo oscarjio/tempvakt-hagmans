@@ -11,6 +11,7 @@
 #include "hardware/structs/xip.h"
 #include "hardware/structs/xip_aux.h"
 #include "tv_disp_config.h"
+#include <string.h>
 
 #define RGB_SYNC_PIO pio1
 #define RGB_COLOR_DATA_PIO pio2
@@ -349,6 +350,106 @@ void pio_rgb_dma_init(pio_rgb_info_t *info)
 #endif /* TV_SCANOUT_LEGACY */
 
 #if !TV_SCANOUT_LEGACY
+#if TV_DISP_SRAM8
+/* ------------------------------------------------------------------------
+ * SRAM8 scan-out: 8-bit RGB332 framebuffer in internal SRAM.
+ *
+ * rgb_dma_chan sends an RGB565 chunk buffer (TV_SRAM8_CHUNK_LINES lines) to the
+ * PIO. When it completes, the IRQ starts the next (already converted) buffer and
+ * then converts chunk k+2 from the 8-bit framebuffer into the buffer that was
+ * just sent, via a 256-entry table. Everything is in SRAM: no PSRAM, no cache,
+ * so drawing can never starve the panel. ~70 us of CPU per 8 lines.
+ * ---------------------------------------------------------------------- */
+#define FB8_W 800
+#define FB8_H 480
+static uint8_t fb8[FB8_W * FB8_H] __attribute__((aligned(4)));
+static uint16_t lut565[256];
+static uint16_t cur_chunk;
+volatile uint32_t pio_rgb_underruns;       /* IRQ came too late (DMA had to wait) */
+
+uint16_t *pio_rgb_sram8_framebuffer(void) { return (uint16_t *)fb8; }
+
+static inline uint16_t *chunk_buf(uint16_t chunk)
+{
+    return (chunk & 1) ? g_pio_rgb_info->transfer_buffer1 : g_pio_rgb_info->transfer_buffer2;
+}
+
+static void __no_inline_not_in_flash_func(sram8_convert)(uint16_t *dst, uint16_t chunk)
+{
+    const size_t n = g_pio_rgb_info->transfer_size;              /* pixels, multiple of 4 */
+    const uint32_t *s = (const uint32_t *)&fb8[(size_t)chunk * n];
+    uint32_t *d = (uint32_t *)dst;
+    const uint16_t *lut = lut565;
+    for (size_t i = 0; i < n / 4; i++)
+    {
+        uint32_t w = s[i];
+        d[2 * i]     = (uint32_t)lut[w & 0xff] | ((uint32_t)lut[(w >> 8) & 0xff] << 16);
+        d[2 * i + 1] = (uint32_t)lut[(w >> 16) & 0xff] | ((uint32_t)lut[w >> 24] << 16);
+    }
+}
+
+static void __no_inline_not_in_flash_func(dma_complete_handler_fast)(void)
+{
+    const uint16_t max = g_pio_rgb_info->transfer_index_max;
+    const uint16_t sent = cur_chunk;
+    const uint16_t next = (sent + 1 == max) ? 0 : sent + 1;
+    const uint16_t fill = (next + 1 == max) ? 0 : next + 1;
+
+    /* 1. start the next, already converted, chunk right away */
+    dma_channel_set_read_addr(rgb_dma_chan, chunk_buf(next), true);
+    cur_chunk = next;
+
+    /* 2. convert chunk next+1 into the buffer that has just been sent */
+    sram8_convert(chunk_buf(sent), fill);
+
+    if (next == 0 && g_pio_rgb_info->dma_flush_done_cb)
+    {
+        g_pio_rgb_info->dma_flush_done_cb();
+    }
+}
+
+/* LVGL flush: color_p is LV_COLOR_DEPTH 8 (RGB332), one byte per pixel */
+void pio_rgb_update_framebuffer(uint16_t x1, uint16_t y1, uint16_t x2, uint16_t y2, uint16_t *color_p)
+{
+    const uint8_t *src = (const uint8_t *)color_p;
+    size_t w = (size_t)(x2 - x1 + 1);
+    size_t h = (size_t)(y2 - y1 + 1);
+    for (size_t i = 0; i < h; i++)
+    {
+        memcpy(&fb8[(size_t)(i + y1) * FB8_W + x1], &src[i * w], w);
+    }
+}
+
+void pio_rgb_dma_init(pio_rgb_info_t *info)
+{
+    rgb_dma_chan = dma_claim_unused_channel(true);
+    dma_channel_config c0 = dma_channel_get_default_config(rgb_dma_chan);
+    channel_config_set_transfer_data_size(&c0, DMA_SIZE_16);
+    channel_config_set_read_increment(&c0, true);
+    channel_config_set_write_increment(&c0, false);
+    channel_config_set_dreq(&c0, pio_get_dreq(RGB_COLOR_DATA_PIO, rgb_sm, true));
+    dma_channel_configure(rgb_dma_chan, &c0, &RGB_COLOR_DATA_PIO->txf[rgb_sm], NULL, info->transfer_size, false);
+    bsp_dma_channel_irq_add(1, rgb_dma_chan, dma_complete_handler_fast);
+}
+
+static void pio_rgb_fast_prepare(void)
+{
+    for (int v = 0; v < 256; v++)
+    {
+        /* LVGL lv_color8_t: blue bits 0-1, green bits 2-4, red bits 5-7 */
+        uint32_t r3 = (v >> 5) & 7, g3 = (v >> 2) & 7, b2 = v & 3;
+        uint32_t r5 = (r3 << 2) | (r3 >> 1);
+        uint32_t g6 = (g3 << 3) | g3;
+        uint32_t b5 = (b2 << 3) | (b2 << 1) | (b2 >> 1);
+        lut565[v] = (uint16_t)((r5 << 11) | (g6 << 5) | b5);
+    }
+    memset(fb8, 0, sizeof fb8);
+    sram8_convert(g_pio_rgb_info->transfer_buffer2, 0);
+    sram8_convert(g_pio_rgb_info->transfer_buffer1, 1);
+    cur_chunk = 0;
+}
+
+#else /* !TV_DISP_SRAM8: PSRAM framebuffer, DMA/stream copy */
 /* ------------------------------------------------------------------------
  * Fast scan-out path (single PSRAM framebuffer, DMA PSRAM -> SRAM -> PIO)
  *
@@ -541,6 +642,7 @@ static void pio_rgb_fast_prepare(void)
     /* The panel refresh must win over CPU/other DMA on the bus fabric */
     busctrl_hw->priority = BUSCTRL_BUS_PRIORITY_DMA_R_BITS | BUSCTRL_BUS_PRIORITY_DMA_W_BITS;
 }
+#endif /* TV_DISP_SRAM8 */
 #endif /* !TV_SCANOUT_LEGACY */
 
 void pio_rgb_init(pio_rgb_info_t *info, pio_rgb_pin_t *pin)

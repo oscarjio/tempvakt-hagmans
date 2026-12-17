@@ -1,13 +1,17 @@
+## Nytt i 1.2.0
+- **Bildbufferten ligger i internminnet (SRAM)** i stället för PSRAM, med 8 bitar per pixel (256 färger). Omvandlingen till skärmens 16-bitarsformat görs via en tabell i snabbt minne. Skärmen läser inte längre från PSRAM alls, så omritningar (tryck, nya värden, Modbus-försök) kan inte få bilden att hoppa eller flimra.
+- Färgerna är justerade så att de hamnar exakt på 8-bitarsnivåerna.
+
+## Filer
+- **tempvakt.uf2** – använd den här
+- tempvakt-test-utan-modbus.uf2 – samma men ingen RS485-trafik (felsökning)
+- tempvakt-reserv-original-skarm.uf2 – Waveshares ursprungliga skärmdrivrutin (långsam men fungerar)
+
 ## Nytt i 1.1.3
 - Pixelklockan tillbaka på Waveshares 20 MHz. 16 MHz (från 1.1.1) gav blinkande och en svag skuggbild av huvudskärmen.
 
 ## Nytt i 1.1.2
 - Skärmen använder Waveshares beprövade sätt att skicka bilden till panelen, men med **en** bildbuffert och bara ändrade ytor ritas om. 1.1.1 tappade bilddata (Skärmfel ~30/s), vilket gav blinkande och en svag skuggbild.
-
-## Filer
-- **tempvakt.uf2** – använd den här
-- tempvakt-test-stream.uf2 – 1.1.1-läget (XIP-streaming), bara för test
-- tempvakt-reserv-original-skarm.uf2 – Waveshares ursprungliga skärmdrivrutin (långsam men fungerar)
 
 ## Nytt i 1.1.1
 - Rättning av skärmen (1.1.0 gav svart eller trasig bild): bildbufferten läses nu från PSRAM med RP2350:s XIP-streaming, som läser i full fart i bakgrunden. Vanlig DMA-läsning av PSRAM hann inte med.

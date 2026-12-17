@@ -17,6 +17,10 @@ void sensors_init(void)
 bool sensors_poll(uint32_t now_ms)
 {
     static uint16_t regs[CFG_MB_TEMP_COUNT];
+#if TV_TEST_NO_MODBUS
+    (void)now_ms; (void)regs;
+    return false;       // testbygge: ingen RS485-trafik alls (felsökning av skärmstörning)
+#endif
     if (!mb_busy()) {
         if ((int32_t)(now_ms - next_poll_ms) < 0)
             return false;

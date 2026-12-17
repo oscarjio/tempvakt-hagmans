@@ -64,6 +64,8 @@ void pio_rgb_change_framebuffer(void);
 /**
  * @brief 更新帧缓冲区的内容
  */
+/* SRAM8 mode: the 8-bit framebuffer (non-NULL marker for the BSP checks) */
+uint16_t *pio_rgb_sram8_framebuffer(void);
 void pio_rgb_update_framebuffer(uint16_t x1, uint16_t y1, uint16_t x2, uint16_t y2, uint16_t *color_p);
 
 

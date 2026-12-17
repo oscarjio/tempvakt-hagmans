@@ -65,7 +65,13 @@ static void save(const char *dir, const char *name)
     snprintf(path, sizeof path, "%s/%s.rgb", dir, name);
     FILE *f = fopen(path, "wb");
     for (int i = 0; i < 800 * 480; i++) {
+#if LV_COLOR_DEPTH == 8
+        /* same RGB332 -> RGB565 table as the panel driver (lib/bsp/pio_rgb.c) */
+        uint32_t c = fb[i].full, r3 = (c >> 5) & 7, g3 = (c >> 2) & 7, b2 = c & 3;
+        uint16_t v = (uint16_t)((((r3 << 2) | (r3 >> 1)) << 11) | (((g3 << 3) | g3) << 5) | ((b2 << 3) | (b2 << 1) | (b2 >> 1)));
+#else
         uint16_t v = fb[i].full;
+#endif
         uint8_t rgb[3] = { (uint8_t)(((v >> 11) & 0x1F) * 255 / 31),
                            (uint8_t)(((v >> 5) & 0x3F) * 255 / 63),
                            (uint8_t)((v & 0x1F) * 255 / 31) };

@@ -28,6 +28,25 @@
 #undef TV_DISP_HYBRID
 #define TV_DISP_HYBRID 0
 #endif
+/*
+ * TV_DISP_SRAM8 = 1 (default): the framebuffer is 8-bit RGB332 (384 kB) in
+ * internal SRAM. The DMA IRQ converts 8 lines at a time to RGB565 through a
+ * 256-entry table into small SRAM chunk buffers. PSRAM is not used by the display
+ * at all, so LVGL redraws can never starve the panel (the cause of the jumps and
+ * flicker in 1.0.x-1.1.x). LVGL renders with LV_COLOR_DEPTH 8.
+ * Ignored when TV_DISP_LEGACY or TV_DISP_HYBRID is 1.
+ */
+#ifndef TV_DISP_SRAM8
+#define TV_DISP_SRAM8 1
+#endif
+#if TV_DISP_LEGACY || TV_DISP_HYBRID
+#undef TV_DISP_SRAM8
+#define TV_DISP_SRAM8 0
+#endif
+#ifndef TV_SRAM8_CHUNK_LINES
+#define TV_SRAM8_CHUNK_LINES 8
+#endif
+
 /* Waveshare's scan-out code is used in both legacy and hybrid mode */
 #define TV_SCANOUT_LEGACY (TV_DISP_LEGACY || TV_DISP_HYBRID)
 
@@ -43,7 +62,11 @@
 
 /* LVGL partial-render buffer height in lines (two buffers, SRAM). */
 #ifndef TV_DISP_DRAW_LINES
+#if TV_DISP_SRAM8
+#define TV_DISP_DRAW_LINES 24   /* 8-bit: 2 x 19 kB in SRAM */
+#else
 #define TV_DISP_DRAW_LINES 40
+#endif
 #endif
 
 /*

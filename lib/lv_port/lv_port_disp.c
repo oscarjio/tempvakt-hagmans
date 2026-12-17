@@ -31,6 +31,11 @@ static lv_disp_drv_t disp_drv;                         /*Descriptor of a display
 #if TV_DISP_HYBRID
 _Static_assert((MY_DISP_VER_RES % TV_HYBRID_CHUNK_LINES) == 0, "TV_HYBRID_CHUNK_LINES must divide 480");
 #define TV_CHUNK_LINES TV_HYBRID_CHUNK_LINES
+#elif TV_DISP_SRAM8
+_Static_assert((MY_DISP_VER_RES % TV_SRAM8_CHUNK_LINES) == 0 && ((MY_DISP_VER_RES / TV_SRAM8_CHUNK_LINES) % 2) == 0,
+               "TV_SRAM8_CHUNK_LINES must divide 480 into an even number of chunks");
+_Static_assert(LV_COLOR_DEPTH == 8, "SRAM8 mode needs LV_COLOR_DEPTH 8");
+#define TV_CHUNK_LINES TV_SRAM8_CHUNK_LINES
 #else
 _Static_assert((MY_DISP_VER_RES % TV_DISP_CHUNK_LINES) == 0 && ((MY_DISP_VER_RES / TV_DISP_CHUNK_LINES) % 2) == 0,
                "TV_DISP_CHUNK_LINES must divide 480 into an even number of chunks");
@@ -135,8 +140,12 @@ void lv_port_disp_init(void)
     rgb_info.mode.double_buffer = false;
     /* One framebuffer. 32 bytes of padding before/after keep it off the allocator's
      * bookkeeping cache lines in PSRAM (see pio_rgb.c, XIP cache notes). */
+#if TV_DISP_SRAM8
+    rgb_info.framebuffer1 = pio_rgb_sram8_framebuffer();   /* 8-bit framebuffer in SRAM */
+#else
     uint8_t *fb_raw = rp_mem_malloc(MY_DISP_HOR_RES * MY_DISP_VER_RES * sizeof(uint16_t) + 64);
     rgb_info.framebuffer1 = fb_raw ? (uint16_t *)(((uintptr_t)fb_raw + 32 + 7) & ~(uintptr_t)7) : NULL;
+#endif
     rgb_info.framebuffer2 = NULL;
     rgb_info.transfer_buffer1 = malloc(rgb_info.transfer_size * sizeof(uint16_t));
     rgb_info.transfer_buffer2 = malloc(rgb_info.transfer_size * sizeof(uint16_t));
