@@ -30,7 +30,7 @@ add_subdirectory(lib/lvgl)
 add_subdirectory(lib/psramlib)
 
 # Firmwareversion visas på diagnossidan
-set(TEMPVAKT_VERSION "1.0.0")
+set(TEMPVAKT_VERSION "1.0.1")
 
 add_executable(tempvakt
     app/main.c

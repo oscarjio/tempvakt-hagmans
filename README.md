@@ -6,7 +6,7 @@ fail-safe-reläer.
 
 - Två mätpunkter: **Tank** (dykrör) och **Omgivning**
 - Larmgränser, hysteres och fördröjning ställs in på skärmen (PIN-skyddat)
-- Tydligt larm på skärmen: blinkande röd ruta, statusfält och klartext
+- Tydligt larm på skärmen: röd ruta, statusfält och klartext
 - Två reläutgångar (DO0/DO1) som är **dragna vid normal drift** och **släpper vid larm**,
   givarfel, kommunikationsfel, reläfel eller programfel (watchdog)
 - Valfri återföring från reläerna (DI0/DI1) och larmtest från skärmen
@@ -65,7 +65,7 @@ Se **[docs/koppling.md](docs/koppling.md)**. Kort version:
 | Händelse | Reläer | Skärm |
 |---|---|---|
 | Allt normalt | Dragna | Grönt "OK" |
-| Temperatur ≥ gräns i minst *fördröjning* sekunder | Släpper | Rött, blinkar, "LARM" |
+| Temperatur ≥ gräns i minst *fördröjning* sekunder | Släpper | Rött, "LARM" |
 | Temperaturen under *gräns − hysteres* | Drar igen | Orange "KVITTERA" tills någon kvitterar |
 | Givarfel (avbrott, kortslutning, orimligt värde) | Släpper | "LARM: Givarfel …" |
 | Inget svar från PTA8C04 tre gånger i rad | Släpper | "LARM: Ingen kontakt …" |

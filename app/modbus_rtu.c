@@ -119,6 +119,70 @@ mb_result_t mb_write_single(uint8_t slave, uint16_t reg, uint16_t value)
     return MB_OK;
 }
 
+// ---------------------------------------------------------------- icke-blockerande läsning
+static struct {
+    bool busy;
+    uint8_t slave;
+    uint16_t count;
+    int expect, n;
+    uint8_t buf[5 + 2 * 32];
+    absolute_time_t deadline;
+} rd;
+
+bool mb_busy(void) { return rd.busy; }
+
+void mb_read_start(uint8_t slave, uint16_t reg, uint16_t count)
+{
+    if (count == 0 || count > 32) count = 1;
+    uint8_t req[8] = { slave, 0x03, reg >> 8, reg & 0xFF, count >> 8, count & 0xFF };
+    send_frame(req, 6);          // ca 10 ms vid 9600 baud
+    rd.busy = true;
+    rd.slave = slave;
+    rd.count = count;
+    rd.expect = 5 + 2 * count;
+    rd.n = 0;
+    rd.deadline = make_timeout_time_ms(CFG_MB_RESPONSE_TIMEOUT_MS);
+}
+
+static bool rd_finish(mb_result_t r, mb_result_t *res)
+{
+    rd.busy = false;
+    *res = r;
+    return true;
+}
+
+bool mb_read_poll(uint16_t *out, mb_result_t *res)
+{
+    if (!rd.busy)
+        return false;
+    while (rd.n < rd.expect && uart_is_readable(CFG_RS485_UART)) {
+        rd.buf[rd.n++] = (uint8_t)uart_getc(CFG_RS485_UART);
+        rd.deadline = make_timeout_time_ms(20);      // tidsgräns mellan tecken
+        if (rd.n == 5 && (rd.buf[1] & 0x80))
+            break;
+    }
+    bool exc = rd.n >= 5 && (rd.buf[1] & 0x80);
+    if (!exc && rd.n < rd.expect) {
+        if (absolute_time_diff_us(get_absolute_time(), rd.deadline) > 0)
+            return false;                            // vänta vidare
+        return rd_finish(rd.n == 0 ? MB_ERR_TIMEOUT : MB_ERR_FRAME, res);
+    }
+    if (exc) {
+        uint16_t crc = mb_crc16(rd.buf, 3);
+        if (rd.buf[3] != (crc & 0xFF) || rd.buf[4] != (crc >> 8))
+            return rd_finish(MB_ERR_CRC, res);
+        return rd_finish(MB_ERR_EXCEPTION, res);
+    }
+    uint16_t crc = mb_crc16(rd.buf, rd.expect - 2);
+    if (rd.buf[rd.expect - 2] != (crc & 0xFF) || rd.buf[rd.expect - 1] != (crc >> 8))
+        return rd_finish(MB_ERR_CRC, res);
+    if (rd.buf[0] != rd.slave || rd.buf[1] != 0x03 || rd.buf[2] != 2 * rd.count)
+        return rd_finish(MB_ERR_FRAME, res);
+    for (int i = 0; i < rd.count; i++)
+        out[i] = ((uint16_t)rd.buf[3 + 2 * i] << 8) | rd.buf[4 + 2 * i];
+    return rd_finish(MB_OK, res);
+}
+
 const char *mb_result_str(mb_result_t r)
 {
     switch (r) {

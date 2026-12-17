@@ -16,12 +16,17 @@ void sensors_init(void)
 
 bool sensors_poll(uint32_t now_ms)
 {
-    if ((int32_t)(now_ms - next_poll_ms) < 0)
+    static uint16_t regs[CFG_MB_TEMP_COUNT];
+    if (!mb_busy()) {
+        if ((int32_t)(now_ms - next_poll_ms) < 0)
+            return false;
+        next_poll_ms = now_ms + CFG_MB_POLL_INTERVAL_MS;
+        mb_read_start(g_settings.slave_addr, CFG_MB_TEMP_REG, CFG_MB_TEMP_COUNT);
         return false;
-    next_poll_ms = now_ms + CFG_MB_POLL_INTERVAL_MS;
-
-    uint16_t regs[CFG_MB_TEMP_COUNT];
-    mb_result_t r = mb_read_holding(g_settings.slave_addr, CFG_MB_TEMP_REG, CFG_MB_TEMP_COUNT, regs);
+    }
+    mb_result_t r;
+    if (!mb_read_poll(regs, &r))
+        return false;                    // svar inte klart än, skärmen fortsätter jobba
     g_sensors.last_result = r;
 
     if (r == MB_OK) {

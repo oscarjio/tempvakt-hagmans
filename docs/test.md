@@ -31,7 +31,7 @@ Har modulen annan adress: ändra "Modbus-adress givarmodul" i inställningarna.
 ## 4. Larmgräns
 
 1. Sätt larmgräns tank till t.ex. 1 °C över rumstemperatur och spara.
-2. Värm givaren i handen. Efter fördröjningen (5 s) ska tanken bli röd och blinka,
+2. Värm givaren i handen. Efter fördröjningen (5 s) ska tanken bli röd,
    status **LARM** och reläerna släppa.
 3. Släpp givaren. När temperaturen är under gräns − hysteres går reläerna tillbaka,
    status blir **KVITTERA** tills du trycker Kvittera.

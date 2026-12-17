@@ -13,6 +13,32 @@
 #include <stdio.h>
 #include <string.h>
 
+// ---- Ändra bara när något faktiskt ändras. Skärmen ritas om helt (full_refresh) vid
+// varje ändring, så onödiga anrop gör hela gränssnittet segt.
+static void set_text(lv_obj_t *l, const char *t)
+{
+    const char *o = lv_label_get_text(l);
+    if (!o || strcmp(o, t) != 0) lv_label_set_text(l, t);
+}
+static void set_bg(lv_obj_t *o, lv_color_t c)
+{
+    if (lv_color_to16(lv_obj_get_style_bg_color(o, 0)) != lv_color_to16(c)) lv_obj_set_style_bg_color(o, c, 0);
+}
+static void set_text_col(lv_obj_t *o, lv_color_t c)
+{
+    if (lv_color_to16(lv_obj_get_style_text_color(o, 0)) != lv_color_to16(c)) lv_obj_set_style_text_color(o, c, 0);
+}
+static void set_border_w(lv_obj_t *o, lv_coord_t w)
+{
+    if (lv_obj_get_style_border_width(o, 0) != w) lv_obj_set_style_border_width(o, w, 0);
+}
+static void set_hidden(lv_obj_t *o, bool h)
+{
+    if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN) != h) {
+        if (h) lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN); else lv_obj_clear_flag(o, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
 LV_FONT_DECLARE(font_sv_20);
 LV_FONT_DECLARE(font_sv_28);
 LV_FONT_DECLARE(font_big_96);
@@ -101,8 +127,9 @@ static lv_obj_t *modal_open(int w, int h)
     modal = lv_obj_create(lv_layer_top());
     lv_obj_set_size(modal, 800, 480);
     lv_obj_set_pos(modal, 0, 0);
-    lv_obj_set_style_bg_color(modal, lv_color_black(), 0);
-    lv_obj_set_style_bg_opa(modal, LV_OPA_70, 0);
+    // Täckande bakgrund: halvgenomskinlig blandning av hela skärmen är för tung att rita
+    lv_obj_set_style_bg_color(modal, C_BG, 0);
+    lv_obj_set_style_bg_opa(modal, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(modal, 0, 0);
     lv_obj_set_style_radius(modal, 0, 0);
     lv_obj_clear_flag(modal, LV_OBJ_FLAG_SCROLLABLE);
@@ -512,7 +539,7 @@ static void refresh_diag(uint32_t now_ms)
     n += snprintf(buf + n, sizeof buf - n, "\nUtgång K1: %s   Återföring 1: %s\nUtgång K2: %s   Återföring 2: %s\n",
                   relays_out(0) ? "dragen" : "släppt", relays_fb(0) ? "till" : "från",
                   relays_out(1) ? "dragen" : "släppt", relays_fb(1) ? "till" : "från");
-    lv_label_set_text(lbl_diag_left, buf);
+    set_text(lbl_diag_left, buf);
 
     n = 0;
     n += snprintf(buf + n, sizeof buf - n, "Händelser (tid sedan start):\n");
@@ -522,13 +549,15 @@ static void refresh_diag(uint32_t now_ms)
         fmt_uptime(up, sizeof up, g_alarm.log[i].t_ms);
         n += snprintf(buf + n, sizeof buf - n, "%s  %s\n", up, g_alarm.log[i].text);
     }
-    lv_label_set_text(lbl_diag_right, buf);
+    set_text(lbl_diag_right, buf);
 }
 
 // ---------------------------------------------------------------- uppdatering
 static void refresh_main(uint32_t now_ms)
 {
-    bool blink = (now_ms / 500) % 2;
+    (void)now_ms;
+    // Ingen blinkning: varje färgbyte ritar om hela skärmen (full_refresh) och gav
+    // ett streck/ryck på skärmen varje sekund. Fast röd färg syns lika tydligt.
     char b[48], v[16];
 
     for (int i = 0; i < 2; i++) {
@@ -539,57 +568,63 @@ static void refresh_main(uint32_t now_ms)
         } else {
             snprintf(b, sizeof b, "--,-");
         }
-        lv_label_set_text(card[i].value, b);
+        set_text(card[i].value, b);
         lv_obj_align(card[i].value, LV_ALIGN_CENTER, 0, -8);
 
         fmt_c(v, sizeof v, p->limit);
         snprintf(b, sizeof b, "Larmgräns %s °C", v);
-        lv_label_set_text(card[i].limit, b);
+        set_text(card[i].limit, b);
 
         if (p->dual) {
             char va[16], vb[16];
             if (p->a_valid) fmt_c(va, sizeof va, p->a); else strcpy(va, "fel");
             if (p->b_valid) fmt_c(vb, sizeof vb, p->b); else strcpy(vb, "fel");
             snprintf(b, sizeof b, "A %s   B %s", va, vb);
-            lv_label_set_text(card[i].ab, b);
+            set_text(card[i].ab, b);
         } else {
-            lv_label_set_text(card[i].ab, "");
+            set_text(card[i].ab, "");
         }
 
         bool alarm = p->high || p->sensor_fault;
         bool warn = p->partial_fault || p->deviation;
-        lv_obj_set_style_bg_color(card[i].card, alarm ? (blink ? C_RED : C_RED_DK) : C_CARD, 0);
-        lv_obj_set_style_border_width(card[i].card, warn && !alarm ? 4 : 0, 0);
-        lv_obj_set_style_text_color(card[i].value, p->value_valid ? C_TEXT : C_DIM, 0);
+        set_bg(card[i].card, alarm ? C_RED : C_CARD);
+        set_border_w(card[i].card, warn && !alarm ? 4 : 0);
+        set_text_col(card[i].value, p->value_valid ? C_TEXT : C_DIM);
     }
 
     lv_color_t col;
     const char *st;
     if (g_alarm.starting)          { col = C_GRAY;   st = "STARTAR"; }
-    else if (g_alarm.any_alarm)    { col = blink ? C_RED : C_RED_DK; st = "LARM"; }
+    else if (g_alarm.any_alarm)    { col = C_RED; st = "LARM"; }
     else if (g_alarm.any_warning)  { col = C_YELLOW; st = "SERVICE"; }
     else if (g_alarm.unacked)      { col = C_ORANGE; st = "KVITTERA"; }
     else                           { col = C_GREEN;  st = "OK"; }
-    lv_obj_set_style_bg_color(pill_status, col, 0);
-    lv_obj_set_style_bg_color(banner, g_alarm.any_alarm && !g_alarm.starting ? C_RED : col, 0);
-    lv_label_set_text(lbl_status, st);
+    set_bg(pill_status, col);
+    set_bg(banner, g_alarm.any_alarm && !g_alarm.starting ? C_RED : col);
+    set_text(lbl_status, st);
 
     static char msg[400];
     alarm_describe(msg, sizeof msg);
-    lv_label_set_text(lbl_msg, msg);
-    if (g_alarm.unacked || g_alarm.relay_alarm) lv_obj_clear_flag(btn_ack, LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_add_flag(btn_ack, LV_OBJ_FLAG_HIDDEN);
+    set_text(lbl_msg, msg);
+    set_hidden(btn_ack, !(g_alarm.unacked || g_alarm.relay_alarm));
 }
 
 void ui_refresh(uint32_t now_ms)
 {
     ui_now_ms = now_ms;
     lv_obj_t *act = lv_scr_act();
-    if (act == scr_main) refresh_main(now_ms);
-    else if (scr_diag && act == scr_diag) refresh_diag(now_ms);
+    // Medan en dialog (PIN, meddelande, relätest) är öppen täcker den skärmen:
+    // uppdatera inte det som ligger bakom, annars ritas allt om vid varje knapptryck.
+    if (!modal) {
+        if (act == scr_main) refresh_main(now_ms);
+        else if (scr_diag && act == scr_diag) {
+            static uint32_t next_diag;
+            if ((int32_t)(now_ms - next_diag) >= 0) { next_diag = now_ms + 1000; refresh_diag(now_ms); }
+        }
+    }
 
     if (modal_label && modal_is_test && relays_test_state() != RTEST_IDLE)
-        lv_label_set_text(modal_label, relays_test_text());
+        set_text(modal_label, relays_test_text());
 }
 
 void ui_init(void)
