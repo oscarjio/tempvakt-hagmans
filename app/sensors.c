@@ -49,7 +49,9 @@ bool sensors_poll(uint32_t now_ms)
             for (int i = 0; i < 4; i++)
                 g_sensors.valid[i] = false;
         }
-        printf("Modbus: %s (%lu i rad)\n", mb_result_str(r), (unsigned long)g_sensors.fails_in_row);
+        // Skriv bara ut när felet börjar, inte varje sekund (USB-utskrift stör skärmen)
+        if (g_sensors.fails_in_row == 1 || g_sensors.fails_in_row == CFG_MB_FAILS_BEFORE_ALARM)
+            printf("Modbus: %s (%lu i rad)\n", mb_result_str(r), (unsigned long)g_sensors.fails_in_row);
     }
     return true;
 }
