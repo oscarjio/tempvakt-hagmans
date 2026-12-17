@@ -1,6 +1,7 @@
 #include "bsp_dma_channel_irq.h"
 #include "hardware/irq.h"
 #include "hardware/dma.h"
+#include "tv_disp_config.h"
 
 typedef struct
 {
@@ -56,5 +57,9 @@ void bsp_dma_channel_irq1_init(void)
 
     // Configure the processor to run dma_handler() when DMA IRQ 0 is asserted
     irq_set_exclusive_handler(DMA_IRQ_1, dma_iqr1_handler);
+#if !TV_DISP_LEGACY
+    // Panel scan-out must never be starved: highest priority (0 = most urgent)
+    irq_set_priority(DMA_IRQ_1, 0);
+#endif
     irq_set_enabled(DMA_IRQ_1, true);
 }

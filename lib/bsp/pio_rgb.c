@@ -4,6 +4,11 @@
 #include "hardware/pio.h"
 #include "hardware/clocks.h"
 #include "hardware/dma.h"
+#include "hardware/irq.h"
+#include "hardware/sync.h"
+#include "hardware/xip_cache.h"
+#include "hardware/structs/busctrl.h"
+#include "tv_disp_config.h"
 
 #define RGB_SYNC_PIO pio1
 #define RGB_COLOR_DATA_PIO pio2
@@ -20,6 +25,7 @@ static int rgb_dma_chan;
 static pio_rgb_info_t *g_pio_rgb_info;
 static uint16_t *buffer;
 
+#if TV_DISP_LEGACY
 uint16_t test_count = 0;
 void __no_inline_not_in_flash_func(dma_complete_handler)(void)
 {
@@ -139,6 +145,8 @@ void __no_inline_not_in_flash_func(dma_complete_handler)(void)
     }
 }
 
+#endif /* TV_DISP_LEGACY */
+
 /**
  * @brief 切换帧缓冲区
  */
@@ -160,6 +168,7 @@ uint16_t *pio_rgb_get_free_framebuffer(void)
     return g_pio_rgb_info->_framebuffer;
 }
 
+#if TV_DISP_LEGACY
 /**
  * @brief 更新帧缓冲区的内容
  */
@@ -186,6 +195,8 @@ void pio_rgb_update_framebuffer(uint16_t x1, uint16_t y1, uint16_t x2, uint16_t 
         }
     }
 }
+
+#endif /* TV_DISP_LEGACY */
 
 static inline void hsync_program_init(PIO pio, uint sm, uint offset, uint pin, float div)
 {
@@ -311,6 +322,7 @@ static inline void rgb_program_init(PIO pio, uint sm, uint offset, uint pin, flo
     // pio_sm_set_enabled(pio, sm, true);
 }
 
+#if TV_DISP_LEGACY
 void pio_rgb_dma_init(pio_rgb_info_t *info)
 {
     dma_channel_config c0 = dma_channel_get_default_config(rgb_dma_chan);
@@ -332,6 +344,168 @@ void pio_rgb_dma_init(pio_rgb_info_t *info)
     bsp_dma_channel_irq_add(1, rgb_dma_chan, dma_complete_handler);
 }
 
+#endif /* TV_DISP_LEGACY */
+
+#if !TV_DISP_LEGACY
+/* ------------------------------------------------------------------------
+ * Fast scan-out path (single PSRAM framebuffer, DMA PSRAM -> SRAM -> PIO)
+ *
+ * rgb_dma_chan : SRAM chunk buffer -> PIO TX FIFO (paced by PIO DREQ)
+ * rgb_copy_chan: PSRAM framebuffer chunk -> SRAM chunk buffer (memory to memory)
+ *
+ * Chunk k is sent from buffer (k & 1). When its DMA completes the IRQ
+ *   1. immediately starts chunk k+1 from the other buffer (already filled),
+ *   2. starts the copy DMA that refills the just-sent buffer with chunk k+2.
+ * The copy has one full chunk period to finish. The IRQ does no per-pixel work.
+ * The chunk boundary is a line boundary, so the PIO has the horizontal
+ * blanking time (~5 us) as slack for the IRQ latency.
+ * ---------------------------------------------------------------------- */
+static int rgb_copy_chan = -1;
+static uint16_t cur_chunk;                 /* chunk currently being sent */
+static uint16_t *fb_scan;                  /* framebuffer as seen by DMA */
+static uint16_t *fb_write;                 /* framebuffer as seen by CPU */
+volatile uint32_t pio_rgb_underruns;       /* copy DMA not finished in time */
+
+static inline uint16_t *tv_fb_alias(uint16_t *p)
+{
+#if TV_FB_UNCACHED_ALIAS
+    uintptr_t a = (uintptr_t)p;
+    if (a >= XIP_BASE && a < XIP_END)
+    {
+        a += XIP_NOCACHE_NOALLOC_BASE - XIP_BASE;
+    }
+    return (uint16_t *)a;
+#else
+    return p;
+#endif
+}
+
+static inline uint16_t *chunk_buf(uint16_t chunk)
+{
+    return (chunk & 1) ? g_pio_rgb_info->transfer_buffer1 : g_pio_rgb_info->transfer_buffer2;
+}
+
+static void __no_inline_not_in_flash_func(dma_complete_handler_fast)(void)
+{
+    const uint16_t max = g_pio_rgb_info->transfer_index_max;
+    const uint16_t sent = cur_chunk;
+    const uint16_t next = (sent + 1 == max) ? 0 : sent + 1;
+    const uint16_t fill = (next + 1 == max) ? 0 : next + 1;
+    uint16_t *free_buf = chunk_buf(sent);
+
+    /* 1. start the next, already prepared, chunk right away */
+    dma_channel_set_read_addr(rgb_dma_chan, chunk_buf(next), true);
+    cur_chunk = next;
+
+    /* 2. refill the buffer that has just been sent */
+    if (dma_channel_is_busy(rgb_copy_chan))
+    {
+        pio_rgb_underruns++;
+        dma_channel_abort(rgb_copy_chan);
+    }
+    dma_channel_set_read_addr(rgb_copy_chan, &fb_scan[(size_t)fill * g_pio_rgb_info->transfer_size], false);
+    dma_channel_set_write_addr(rgb_copy_chan, free_buf, false);
+    dma_channel_set_trans_count(rgb_copy_chan, g_pio_rgb_info->transfer_size / 2, true);
+
+    if (next == 0 && g_pio_rgb_info->dma_flush_done_cb)
+    {
+        g_pio_rgb_info->dma_flush_done_cb();
+    }
+}
+
+/* Row copy into the (uncached) framebuffer using 32-bit accesses where possible */
+static void tv_copy_row(uint16_t *dst, const uint16_t *src, size_t n)
+{
+    if (n && (((uintptr_t)dst) & 2))
+    {
+        *dst++ = *src++;
+        n--;
+    }
+    if ((((uintptr_t)src) & 2) == 0)
+    {
+        uint32_t *d32 = (uint32_t *)dst;
+        const uint32_t *s32 = (const uint32_t *)src;
+        for (size_t i = 0; i < n / 2; i++)
+        {
+            d32[i] = s32[i];
+        }
+        dst += n & ~(size_t)1;
+        src += n & ~(size_t)1;
+        n &= 1;
+    }
+    for (size_t i = 0; i < n; i++)
+    {
+        dst[i] = src[i];
+    }
+}
+
+void pio_rgb_update_framebuffer(uint16_t x1, uint16_t y1, uint16_t x2, uint16_t y2, uint16_t *color_p)
+{
+    size_t w = (size_t)(x2 - x1 + 1);
+    size_t h = (size_t)(y2 - y1 + 1);
+    for (size_t i = 0; i < h; i++)
+    {
+        tv_copy_row(&fb_write[(size_t)(i + y1) * g_pio_rgb_info->width + x1], &color_p[i * w], w);
+    }
+    __dmb();
+}
+
+static void tv_copy_chunk_cpu(uint16_t *dst, uint16_t chunk)
+{
+    const uint32_t *s = (const uint32_t *)&fb_write[(size_t)chunk * g_pio_rgb_info->transfer_size];
+    uint32_t *d = (uint32_t *)dst;
+    for (size_t i = 0; i < g_pio_rgb_info->transfer_size / 2; i++)
+    {
+        d[i] = s[i];
+    }
+}
+
+void pio_rgb_dma_init(pio_rgb_info_t *info)
+{
+    rgb_dma_chan = dma_claim_unused_channel(true);
+    rgb_copy_chan = dma_claim_unused_channel(true);
+
+    dma_channel_config c0 = dma_channel_get_default_config(rgb_dma_chan);
+    channel_config_set_transfer_data_size(&c0, DMA_SIZE_16);
+    channel_config_set_read_increment(&c0, true);
+    channel_config_set_write_increment(&c0, false);
+    channel_config_set_dreq(&c0, pio_get_dreq(RGB_COLOR_DATA_PIO, rgb_sm, true));
+    dma_channel_configure(rgb_dma_chan, &c0, &RGB_COLOR_DATA_PIO->txf[rgb_sm], NULL, info->transfer_size, false);
+
+    dma_channel_config c1 = dma_channel_get_default_config(rgb_copy_chan);
+    channel_config_set_transfer_data_size(&c1, DMA_SIZE_32);
+    channel_config_set_read_increment(&c1, true);
+    channel_config_set_write_increment(&c1, true);
+    channel_config_set_dreq(&c1, DREQ_FORCE);
+    dma_channel_configure(rgb_copy_chan, &c1, info->transfer_buffer2, NULL, info->transfer_size / 2, false);
+
+    bsp_dma_channel_irq_add(1, rgb_dma_chan, dma_complete_handler_fast);
+}
+
+/* Make the framebuffer clean in the XIP cache, fill it, prefetch first chunks */
+static void pio_rgb_fast_prepare(void)
+{
+    /* Write back anything dirty from earlier cached accesses, then drop all
+     * lines, so that from now on framebuffer bytes live only in PSRAM. */
+    xip_cache_clean_all();
+    xip_cache_invalidate_all();
+
+    fb_scan = tv_fb_alias(g_pio_rgb_info->framebuffer1);
+    fb_write = fb_scan;
+    for (size_t i = 0; i < (size_t)g_pio_rgb_info->width * g_pio_rgb_info->height / 2; i++)
+    {
+        ((uint32_t *)fb_write)[i] = 0xffffffffu;
+    }
+    __dmb();
+    tv_copy_chunk_cpu(g_pio_rgb_info->transfer_buffer2, 0);
+    tv_copy_chunk_cpu(g_pio_rgb_info->transfer_buffer1, 1);
+    cur_chunk = 0;
+
+    /* The panel refresh must win over CPU/other DMA on the bus fabric */
+    busctrl_hw->priority = BUSCTRL_BUS_PRIORITY_DMA_R_BITS | BUSCTRL_BUS_PRIORITY_DMA_W_BITS;
+}
+#endif /* !TV_DISP_LEGACY */
+
 void pio_rgb_init(pio_rgb_info_t *info, pio_rgb_pin_t *pin)
 {
     static pio_rgb_info_t pio_rgb_info;
@@ -345,6 +519,10 @@ void pio_rgb_init(pio_rgb_info_t *info, pio_rgb_pin_t *pin)
     // printf("pio_rgb_init framebuffer1:0x%x\r\n", g_pio_rgb_info->framebuffer1);
     // printf("pio_rgb_init framebuffer2:0x%x\r\n", g_pio_rgb_info->framebuffer2);
     // printf("pio_rgb_init _framebuffer:0x%x\r\n", g_pio_rgb_info->_framebuffer);
+
+#if !TV_DISP_LEGACY
+    pio_rgb_fast_prepare();
+#endif
 
     // 获取系统时钟
     float sys_clk = clock_get_hz(clk_sys);
@@ -380,5 +558,11 @@ void pio_rgb_init(pio_rgb_info_t *info, pio_rgb_pin_t *pin)
     pio_enable_sm_mask_in_sync(RGB_COLOR_DATA_PIO, ((1u << rgb_de_sm) | (1u << rgb_sm)));
     pio_enable_sm_mask_in_sync(RGB_SYNC_PIO, ((1u << hsync_sm) | (1u << vsync_sm)));
 
+#if TV_DISP_LEGACY
     dma_complete_handler();
+#else
+    /* kick off scan-out: chunk 0 (chunk 1 is already waiting in the other buffer) */
+    dma_channel_set_read_addr(rgb_dma_chan, g_pio_rgb_info->transfer_buffer2, true);
+    /* chunk 2 refill is started by the first completion IRQ */
+#endif
 }

@@ -21,6 +21,7 @@ target_link_libraries(bsp PUBLIC
     hardware_pwm 
     hardware_adc 
     hardware_dma
+    hardware_xip_cache
     hardware_pio
     hardware_irq
     no-OS-FatFS-SD-SDIO-SPI-RPi-Pico)
